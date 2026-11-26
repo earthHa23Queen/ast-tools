@@ -1,0 +1,19 @@
+﻿n,dimension_id,pattern_id,pattern_name,memo
+1,S1_response_shape,return_value,値を返す,値は S2 と入力用の Mirror X/Y/Z・NORMAL から生成する
+2,S1_response_shape,throw_exception,例外を投げる,例外は S3 で指定する
+3,S1_response_shape,do_nothing,何もしない,void のメソッド
+4,S1_response_shape,return_argument,引数をそのまま返す,引数の位置は補助パラメータ
+5,S1_response_shape,sequential,呼び出しごとに順に変える,呼び出しの順番ごとに応答を1行ずつ持つ
+6,S1_response_shape,use_real_instance,本物のインスタンスを使う,スタブにせず実物を注入する(例:Lang3 の ToStringStyle のような具象クラス)。生成方法は P-12 の DTO の組み立てと同じ仕組み
+7,S2_stub_value,identification_value,識別用の値,ほかの値と取り違えようのない値。戻り値や引数に伝わったかを確かめる
+8,S2_stub_value,null_value,null,オブジェクト型の戻り値の null
+9,S2_stub_value,optional_empty,Optional の空,
+10,S2_stub_value,optional_present,Optional の値あり,中身の値は入力用のカタログと同じ仕組みで生成する
+11,S2_stub_value,container_empty,空のコンテナ,
+12,S2_stub_value,container_single,1件のコンテナ,
+13,S2_stub_value,container_multiple,複数件のコンテナ,件数は補助パラメータ
+14,S2_stub_value,subtype_instance,下位型・実装クラスのインスタンス,戻り値の型がインターフェース・抽象型のとき。実装クラスの指定が必要
+15,S3_exception,checked_exception,検査例外,例外クラスは補助パラメータ
+16,S3_exception,runtime_exception,実行時例外,例外クラスは補助パラメータ
+17,S3_exception,specific_exception,特定の例外クラス,根拠の区分が必須
+18,S3_exception,identification_message,識別用のメッセージ,例外のメッセージが SUT の結果に伝わったかを確かめる

@@ -4,23 +4,22 @@
 - 対象ツール：`java_ast`、`java_ast_cleaner`
 - 文書種別：CSV詳細仕様書
 - 作成日：2026-08-14
+- 更新日：2026-11-06（実装に合わせて全面改訂。旧7CSVの定義と実CSVの確認結果を除き、CSVをまたぐ事柄を受け持つ構成に変更）
 - 文字コード：UTF-8（BOMなし）
 
 ---
 
 ## 1. 目的
 
-本書は、`java_ast`が出力する3種類のAST CSVと、`java_ast_cleaner`が出力する7種類の正規化CSVについて、現行実装および確認用実CSVに即して次を定義する。
+本書は、`java_ast`が出力する3種類のAST CSVと、`java_ast_cleaner`が出力する5種類のCleaner CSVについて、CSVをまたぐ事柄を定義する。
 
-- CSVごとの目的と1行の単位
-- 全列の値、用途およびデータ型
-- 列値ごとの意味
-- センチネル値の意味
-- CSV間の参照関係
-- 木構造として解釈する列の規則
-- 確認用実CSVで観測された件数と値域
+- ファイルの一覧と1行の単位
+- 文字・CSVの形式
+- 共通のセンチネルと状態の値
+- CSV間の関係と対応キー
+- `convModel`の値
 
-本書における「実CSV」は、2026-08-10生成分として提供されたCSV一式を指す。実CSVに値が存在しない機能は、実装上の定義と実データで未確認であることを区別して記載する。
+各CSVの列定義の正は、`ツール詳細設計書_java_ast.md`の第6章と、`ツール詳細設計書_java_ast_cleaner.md`の第6章とする。本書の第4章～第11章は、その表を写したものであり、食い違う場合は設計書を正とする。
 
 ---
 
@@ -28,33 +27,32 @@
 
 ### 2.1 ファイル一覧
 
-| 出力元 | CSV | 1行の単位 | 実CSVデータ行数 |
-|---|---|---|---:|
-| `java_ast` | `ast_source_file_level.csv` | ファイルスコープまたはクラススコープ | 140 |
-| `java_ast` | `ast_method_level.csv` | メソッドルート、制御構造またはenum列挙子ページ | 262 |
-| `java_ast` | `ast_field_level.csv` | クラスフィールドまたはメソッド引数 | 560 |
-| `java_ast_cleaner` | `importlist_data.csv` | import 1件 | 476 |
-| `java_ast_cleaner` | `enum_data.csv` | enum列挙子1件 | 0 |
-| `java_ast_cleaner` | `args_data.csv` | メソッド／コンストラクタ引数1件 | 401 |
-| `java_ast_cleaner` | `field_data.csv` | クラスフィールド1件 | 159 |
-| `java_ast_cleaner` | `dto_data.csv` | 既知クラスに属するフィールド1件 | 159 |
-| `java_ast_cleaner` | `return_data.csv` | メソッド／コンストラクタ1件 | 204 |
-| `java_ast_cleaner` | `object_data.csv` | 引数・フィールド・戻り値の型構造ノード1件 | 562 |
+| 出力元 | CSV | 1行の単位 | 読み込む側 |
+|---|---|---|---|
+| `java_ast` | `ast_source_file_level.csv` | クラス外(-)行（1ファイル1行）、または型ごとのクラス行 | `java_ast_cleaner` |
+| `java_ast` | `ast_method_level.csv` | 構造行・引数行・空ファイル行・enum行・定数行・型情報行 | `java_ast_cleaner` |
+| `java_ast` | `ast_field_level.csv` | フィールドの変数1件、または引数1件 | `java_ast_cleaner`（`field`行のみ） |
+| `java_ast_cleaner` | `source_file_level_cleaner.csv` | クラス行1件、またはクラス外(-)行のimport 1件（importが無ければ1行） | SQLite |
+| `java_ast_cleaner` | `method_level_cleaner.csv` | ASTの行1件の`BASE`、caseのラベル・catchの型1件の`ITEM`、arg列の値1件の`SLOT` | SQLite |
+| `java_ast_cleaner` | `field_level_cleaner.csv` | フィールドの変数1件、または引数1件（method_levelのarg列から） | SQLite |
+| `java_ast_cleaner` | `type_level_cleaner.csv` | 型1件（継承関係がある型は継承1件ごと） | SQLite |
+| `java_ast_cleaner` | `object_level_cleaner.csv` | 型の木のノード1件 | SQLite |
+
+- すべてのCSVは同じ`outputDir`に置く。AST出力3ファイルとCleaner出力5ファイルは名称が異なるため、同一ディレクトリ内で競合しない。
+- SQLiteは、Cleaner出力の5ファイルだけを取り込む。
 
 ### 2.2 文字・CSV形式
 
 | 項目 | 仕様 |
 |---|---|
-| 文字コード | UTF-8（BOMなし） |
+| 文字コード | UTF-8（BOMなし）。Cleanerは読込時、先頭にBOMがあれば除く |
 | 区切り文字 | カンマ`,` |
 | ヘッダー | 1行目に必ず出力 |
 | 引用 | カンマ、ダブルクォート、CRまたはLFを含む値はダブルクォートで囲む |
 | ダブルクォート | CSVセル内では`""`へ二重化する |
 | セル内改行 | 引用セル内の値として保持する |
-| 数値 | 10進整数文字列として出力する |
-| 改行 | CSVパーサーで論理行として読み込み、物理行数で件数を判断しない |
-
-`role`等にはセル内改行が存在し得るため、`wc -l`等による物理行数はCSVレコード数と一致しない場合がある。
+| 行の区切り | AST：行を`\n`でつなぎ、最後の行の後には改行を付けない。Cleaner：OSの改行で各行を終える（最後の行にも付く） |
+| 件数の数え方 | `role`などにセル内改行があるため、物理行数（`wc -l`等）はレコード数と一致しない。CSVパーサーで論理行として数える |
 
 ### 2.3 共通センチネル
 
@@ -62,689 +60,399 @@
 
 | 値 | 主な意味 |
 |---|---|
-| `-` | 文字列値の該当なし、未指定、格納対象外 |
-| `-1` | 数値値の該当なし、判定不能、参照なし、非適用 |
-| `0` | 件数ゼロ、未使用の木構造座標、またはboolean相当の偽 |
-| 空文字 | AST CSVでは列種別により実値として出力される場合がある。Cleanerの文字列列では原則`-`へ正規化される |
+| `-` | 文字列の該当なし、未指定、格納対象外 |
+| `-1` | 数値の該当なし、参照なし、非適用。ASTの`validationMin`・`validationMax`では、アノテーションが無い・数値化できない・実際の値が`-1`の3つを区別できない（Cleanerでは状態の列で区別する） |
+| `0` | 件数ゼロ、未使用の座標（`process2`～`process9`）、boolean相当の偽 |
+| 空文字 | AST：field_levelの`field`行の`methodName`、空ファイル行の`processContent`。Cleaner：field_level_cleanerの数値のスロットの列（SQLiteでNULLとして扱う） |
+| `記載なし` | `role`でJavadocが無い |
 
-### 2.4 CSV間の関係
+### 2.4 状態の値
+
+| 区分 | 値 | 意味 | 使う列 |
+|---|---|---|---|
+| 解決の状態 | `-`・`確定`・`未解決`・`対象外` | 該当なし／値が確定した／確定できなかった（推測で補わない）／`groups`付きのため境界値として扱わない | field_level_cleanerの`*_STATE`、method_level_cleanerの`constValueState` |
+| 解析の失敗 | `PARSE_ERROR` | 構文解析できなかった | field_level_cleanerの`annotationState`、method_level_cleanerの`constValueState`、object_level_cleanerの`typeState` |
+| 型の状態 | `RESOLVED`・`PROJECT_TYPE`・`UNRESOLVED`・`PARSE_ERROR` | 対応表で決まった／解析対象内の型／特定できない／解析できなかった | object_level_cleanerの`typeState` |
+| 未解決の理由 | `TYPE_VARIABLE`・`WILDCARD`・`UNKNOWN_TYPE`・`-` | 型変数／ワイルドカード／それ以外の特定できない型／理由なし | object_level_cleanerの`unresolvedReason` |
+
+---
+
+## 3. CSV間の関係と対応キー
+
+### 3.1 CSV間の関係
 
 ```mermaid
-flowchart TD
-    S["ast_source_file_level.csv"] --> I["importlist_data.csv"]
-    S --> D["dto_data.csv"]
-    M["ast_method_level.csv"] --> E["enum_data.csv"]
-    M --> A["args_data.csv"]
-    M --> R["return_data.csv"]
-    F["ast_field_level.csv"] --> A
-    F --> FD["field_data.csv"]
-    F --> D
-    A --> O["object_data.csv"]
-    FD --> O
-    R --> O
+flowchart LR
+    S["ast_source_file_level.csv"] --> SC["source_file_level_cleaner.csv"]
+    S -->|import| T["type_level_cleaner.csv"]
+    M["ast_method_level.csv"] --> MC["method_level_cleaner.csv"]
+    M -->|引数行のarg列| FC["field_level_cleaner.csv"]
+    M -->|型情報行・定数行| T
+    M -->|引数行のreturnType| O["object_level_cleaner.csv"]
+    F["ast_field_level.csv"] -->|field行| FC
+    FC -->|フィールド・引数の型| O
+    L["lang_data_models.csv"] --> O
+    A["annotation_config.json"] --> FC
 ```
 
-`object_data.csv`は、`args_data.csv`、`field_data.csv`、`return_data.csv`の正の`objectRootId`から参照する。
+- 3つのAST CSVは、出力の前にClassIdentityで同名の型の`className`を修飾してから使う（ASTのCSVそのものは変更しない）。
+- importと型情報行・定数行から組み立てた型の索引（TypeIndex）は、field_level_cleanerの定数参照の解決と、object_level_cleanerの型の特定にも使う。
 
----
+### 3.2 対応キー
 
-## 3. `ast_source_file_level.csv`
-
-### 3.1 目的と行生成規則
-
-Javaファイルと、そのファイル内で検出したクラス、interface、enumの構成情報を出力する。
-
-1つのJavaファイルにつき、次の行を生成する。
-
-1. `className=-`のファイルスコープ行を必ず1行生成する。
-2. 検出したクラス、interface、enumごとにクラススコープ行を1行生成する。
-3. ネストされたクラス、interface、enumも個別のクラススコープ行とする。
-
-### 3.2 列定義
-
-| 列 | 型 | 目的・内容 | センチネル・特記事項 |
-|---|---|---|---|
-| `appName` | string | Configの`targetAppName`。解析対象アプリケーションの識別名 | センチネルなし |
-| `fileName` | string | 拡張子を含むJavaファイル名 | センチネルなし |
-| `directoryPath` | string | `targetAppDir`からファイル親ディレクトリまでの相対パス。通常`./`で始まる | 相対化失敗時は絶対パスへフォールバック |
-| `className` | string | クラス、interfaceまたはenumの単純名 | `-`はファイルスコープ行 |
-| `importList` | string | 当該Javaファイルのimport文全文をソース順に` / `で連結した文字列 | importなしは`-`。クラススコープ行も非適用のため`-` |
-| `lineCount` | int | CompilationUnit終端の行番号 | クラススコープ行は非適用のため`-1`。終端位置を取得できない場合は`0` |
-| `methodCount` | int | クラススコープ行では、その宣言が直接持つコンストラクタ数＋メソッド数 | ファイルスコープ行はJavaにトップレベル関数がないため`0` |
-| `variableCount` | int | クラススコープ行では、`final`でないフィールド変数宣言数 | ファイルスコープ行は`0`。`int a,b;`は2件と数える |
-| `constantCount` | int | クラススコープ行では、`final`フィールド変数宣言数。enumでは列挙子数も加算する | ファイルスコープ行は`0` |
-
-### 3.3 行種別ごとの値
-
-| 行種別 | `className` | `importList` | `lineCount` | `methodCount` | `variableCount` | `constantCount` |
-|---|---|---|---:|---:|---:|---:|
-| ファイルスコープ | `-` | import全文または`-` | 実行数 | `0` | `0` | `0` |
-| クラス／interface | 宣言名 | `-` | `-1` | 直接宣言数 | 非finalフィールド数 | finalフィールド数 |
-| enum | enum名 | `-` | `-1` | 直接宣言数 | 非finalフィールド数 | finalフィールド数＋列挙子数 |
-
-### 3.4 実CSV確認結果
-
-- データ行：140行
-- ファイルスコープ行：70行
-- クラススコープ行：70行
-- クラス行の`methodCount`合計：204
-
----
-
-## 4. `ast_method_level.csv`
-
-### 4.1 目的
-
-メソッドまたはコンストラクタをルートとする制御構造ツリー、メソッド属性および引数宣言を表現する。
-
-本CSVは完全なJava ASTではなく、後段利用に必要な制御構造だけを抽出した処理構造CSVである。代入、変数宣言、メソッド呼出し、`return`、三項演算子、`&&`および`||`自体は処理構造ノードとして出力しない。
-
-### 4.2 行種別
-
-| 行種別 | 判定条件 | 内容 |
-|---|---|---|
-| 引数／ルート代表行 | `processContent=引数` | メソッドまたはコンストラクタのルートと引数一覧を表す |
-| 制御構造行 | `processContent`が制御構造文字列 | `if`、`for`、`try`等の制御構造ノードを表す |
-| enum行 | `processContent=enum` | 最大20件単位のenum列挙子ページを表す |
-| クラスなしファイル代表行 | 全`processN=0` | クラスもenumもないファイルを表す。実CSVには存在しない |
-
-### 4.3 共通識別列
-
-| 列 | 型 | 目的・内容 | センチネル・特記事項 |
-|---|---|---|---|
-| `filePath` | string | `targetAppDir`からJavaファイルまでの相対パス。通常`./`で始まる | 相対化失敗時は絶対パスへフォールバック |
-| `className` | string | クラス、interfaceまたはenumの単純名 | クラスなしファイル代表行では拡張子付きファイル名 |
-| `methodName` | string | メソッド名 | コンストラクタは`Constructor{process1}`。クラスなし代表行は`-` |
-
-### 4.4 `process1`～`process9`
-
-9列を一体の木構造座標として扱う。個別列が独立した属性を表すものではない。
-
-| 列 | 型 | 目的・内容 |
-|---|---|---|
-| `process1` | int | クラス内のメソッド／コンストラクタルート番号。コンストラクタを先、メソッドを後として1から採番 |
-| `process2` | int | ルート直下の制御構造の兄弟番号 |
-| `process3` | int | `process2`ノード直下の制御構造の兄弟番号 |
-| `process4` | int | `process3`ノード直下の制御構造の兄弟番号 |
-| `process5` | int | `process4`ノード直下の制御構造の兄弟番号 |
-| `process6` | int | `process5`ノード直下の制御構造の兄弟番号 |
-| `process7` | int | `process6`ノード直下の制御構造の兄弟番号 |
-| `process8` | int | `process7`ノード直下の制御構造の兄弟番号 |
-| `process9` | int | `process8`ノード直下の制御構造の兄弟番号 |
-
-#### 通常座標の規則
-
-- `0`は、その深さを使用していないことを表すゼロ埋めである。
-- 通常ノードの親座標は、最も深い非ゼロ座標を`0`に戻して求める。
-- 同じ親を持つ兄弟番号は、ソース走査順に`1`から連続する。
-- `process1`はクラスごとに採番をリセットする。
-- メソッド／コンストラクタルートの代表座標は`(process1,0,0,0,0,0,0,0,0)`である。
-- 10階層目以降の制御構造は出力しない。
-
-例：
-
-```text
-(9,0,0,0,0,0,0,0,0)  メソッドルート
-(9,1,0,0,0,0,0,0,0)  ルートの第1子
-(9,1,1,0,0,0,0,0,0)  第1子の第1子
-(9,1,2,0,0,0,0,0,0)  第1子の第2子
-```
-
-#### enum専用座標
-
-- `process2=-1`はenum列挙子行の専用マーカーである。
-- `process3`は20件単位のページ番号で、0から始まる。
-- `process4`～`process9`は`0`である。
-- 通常の制御構造ツリーとして親を求めない。
-
-#### クラスなしファイル代表座標
-
-- `process1`～`process9`をすべて`0`とする。
-- 実CSVには該当行がない。
-
-### 4.5 処理内容・メソッド属性列
-
-| 列 | 型 | 目的・内容 | センチネル・値 |
-|---|---|---|---|
-| `processContent` | string | 行が表す制御構造または特殊行種別 | `引数`、`enum`、制御構造文字列。クラスなし代表行は空文字 |
-| `role` | string | Javadocコメント全文をトリムして格納 | Javadocなしは`記載なし` |
-| `returnType` | string | メソッドの戻り値型の生テキスト | コンストラクタ、enum行、クラスなし代表行は`-` |
-| `methodType` | string | メソッド特性。該当する値を`+`で連結 | `静的`、`抽象`、`synchronized`、`final`。該当なしおよびコンストラクタは`-` |
-| `accessModifier` | string | JavaParserが取得した全Modifierを空白区切りで格納 | Modifierなしは`-`。アクセス修飾子だけの列ではない |
-
-#### `processContent`の制御構造値
-
-| Java構造 | 値の形式 |
-|---|---|
-| if | `if (条件式)` |
-| else-if | `else if (条件式)` |
-| else | `else` |
-| 通常for | `for (初期化; 条件; 更新)` |
-| 拡張for | `for (変数 : iterable)` |
-| while | `while (条件式)` |
-| do-while | `do {} while (条件式)` |
-| switch entry | `case 値:`または`default:` |
-| try | `try` |
-| catch | `catch (例外引数)` |
-| finally | `finally` |
-
-`if`、`else if`、`else`は同じ親を持つ兄弟ノードとして出力する。switchの各entry、`try`、各`catch`、`finally`もそれぞれ同じ深さの兄弟ノードとなる。
-
-### 4.6 `arg1`～`arg20`
-
-`arg1`～`arg20`は行種別によって用途が切り替わる、20個の順序付きペイロード列である。
-
-| 行種別 | `argN`の意味 | 未使用列 |
-|---|---|---|
-| `processContent=引数` | N番目のJava引数宣言全体 | `-` |
-| `processContent=enum` | そのページ内のN番目のenum列挙子名 | `-` |
-| 制御構造行 | 使用しない | 全列`-` |
-| クラスなし代表行 | 使用しない | 全列`-` |
-
-引数行の`argN`には、存在する場合、次を含む引数宣言全体を1セルに保持する。
-
-- 引数アノテーション
-- `final`等の引数Modifier
-- 型およびジェネリック型構文
-- 配列または可変長引数構文
-- 引数名
-
-例：
-
-```text
-@RequestParam(value = "format", defaultValue = "csv") String format
-```
-
-アノテーションやジェネリック型内のカンマはCSV引用規則で保護され、複数の`argN`へ分割されない。第21引数以降は出力しない。
-
-enum行の全体インデックスはCleanerで次の式により求める。
-
-```text
-enumIndex = process3 × 20 + N
-```
-
-### 4.7 実CSV確認結果
-
-| 項目 | 件数・値 |
-|---|---:|
-| 全行 | 262 |
-| 引数／ルート代表行 | 204 |
-| 制御構造行 | 58 |
-| enum行 | 0 |
-| クラスなしファイル代表行 | 0 |
-| 最大観測制御階層 | `process5` |
-| 非空`argN`総数 | 401 |
-| 最大観測引数数 | 6 |
-
-全204ルートに引数専用行がちょうど1行存在し、通常制御ノード58件には重複座標、親なし座標および兄弟番号の欠番が存在しなかった。
-
----
-
-## 5. `ast_field_level.csv`
-
-### 5.1 目的と行生成規則
-
-クラス／enumフィールドと、メソッド／コンストラクタ引数を同一形式で出力する。
-
-- フィールド宣言は変数単位で1行とする。`int a,b;`は2行となる。
-- メソッド／コンストラクタ引数は引数単位で1行とする。
-- enum列挙子自体は本CSVのフィールド行には含めない。
-
-### 5.2 列定義
-
-| 列 | 型 | 目的・内容 | センチネル・値 |
-|---|---|---|---|
-| `filePath` | string | 対象Javaファイルの相対パス | 相対化失敗時は絶対パス |
-| `className` | string | 所有クラス、interfaceまたはenumの単純名 | センチネルなし |
-| `methodName` | string | 引数を所有するメソッド名または`Constructor{process1}` | `fieldKind=field`では空文字 |
-| `fieldKind` | string | 行種別 | `field`または`parameter` |
-| `fieldName` | string | フィールド名または引数名 | センチネルなし |
-| `fieldType` | string | JavaParserが取得した型の生テキスト | センチネルなし |
-| `isFinal` | int | final指定の有無 | `1`はfinal、`0`は非final |
-| `validationMin` | int | `@Min`または`@Size(min=...)`から取得した下限 | `-1`は対象アノテーションなし、指定値の整数化失敗、または実値`-1` |
-| `validationMax` | int | `@Max`または`@Size(max=...)`から取得した上限 | `-1`は対象アノテーションなし、指定値の整数化失敗、または実値`-1` |
-| `nullable` | int | null許容性アノテーションの明示状態 | `0`は非null、`1`はnullable、`-1`は判定不能／明示なし |
-| `rawAnnotations` | string | 対象に付与された全アノテーションの生テキストを空白区切りで連結 | アノテーションなしは`-` |
-
-### 5.3 `nullable`判定
-
-| 検出アノテーション | 出力値 |
-|---|---:|
-| `@NotNull` | `0` |
-| `@NotBlank` | `0` |
-| `@NotEmpty` | `0` |
-| `@Nullable` | `1` |
-| 上記なし | `-1` |
-
-複数存在する場合は、実装の走査順で最初に一致したアノテーションの結果を使用する。
-
-### 5.4 実CSV確認結果
-
-| 行種別 | 件数 |
-|---|---:|
-| `parameter` | 401 |
-| `field` | 159 |
-| 合計 | 560 |
-
-- `validationMin/Max`に実境界値があったのは`ConnectionSettingRequest.dbPort`の`1`および`65535`である。
-- 残る559行は両列とも`-1`である。
-- `nullable=0`は29件ですべてフィールド行、`nullable=-1`は531件、`nullable=1`は0件である。
-
----
-
-## 6. `importlist_data.csv`
-
-### 6.1 目的と行生成規則
-
-`ast_source_file_level.csv`のファイルスコープ行にまとめて格納されたimport文を、import 1件につき1行へ展開する。
-
-入力行を`appName`、`fileName`、`directoryPath`の昇順に並べ、`importList`を` / `で分割し、先頭の`import `と末尾の`;`を除去する。
-
-### 6.2 列定義
-
-| 列 | 型 | 目的・内容 | センチネル・特記事項 |
-|---|---|---|---|
-| `n` | int | 出力順に1から採番する実行内連番 | センチネルなし。永続的な識別子ではない |
-| `appName` | string | 入力元の`appName` | 空値は`-`へ正規化 |
-| `fileName` | string | importを持つJavaファイル名 | 空値は`-`へ正規化 |
-| `directoryPath` | string | importを持つJavaファイルのディレクトリ | 空値は`-`へ正規化 |
-| `importList` | string | `import`と`;`を除去した1件のimport対象 | 空値と`-`は行を生成しない |
-
-### 6.3 実CSV確認結果
-
-- 476行
-- AST CSVから再構成した行・順序と476件すべて一致
-
----
-
-## 7. `enum_data.csv`
-
-### 7.1 目的と行生成規則
-
-`ast_method_level.csv`の`processContent=enum`行に格納された列挙子を、列挙子1件につき1行へ展開する。
-
-### 7.2 列定義
-
-| 列 | 型 | 目的・内容 | センチネル・特記事項 |
-|---|---|---|---|
-| `n` | int | 出力順に1から採番する実行内連番 | センチネルなし |
-| `filePath` | string | enum宣言を含むJavaファイル | 空値は`-`へ正規化 |
-| `enumName` | string | 入力元の`className`、すなわちenum名 | 空値は`-`へ正規化 |
-| `enumIndex` | int | enum内の1始まり列挙子番号 | `process3 × 20 + arg列番号` |
-| `enumValue` | string | enum列挙子名 | 空または`-`の`argN`は行を生成しない |
-| `convModel` | string | 言語共通型 | `ENUM`固定 |
-
-### 7.3 実CSV確認結果
-
-ヘッダーのみでデータ行は0件である。列値とページ境界は実装上定義されているが、今回の実CSVでは未確認である。
-
----
-
-## 8. `args_data.csv`
-
-### 8.1 目的と行生成規則
-
-`ast_method_level.csv`の引数専用行にある非空・非`-`の`arg1`～`arg20`を、JavaParserで再解析し、引数1件につき1行へ展開する。検証境界、nullableおよびアノテーションは`ast_field_level.csv`のparameter行と結合する。
-
-### 8.2 列定義
-
-| 列 | 型 | 目的・内容 | センチネル・特記事項 |
-|---|---|---|---|
-| `n` | int | 出力順に1から採番する実行内連番 | センチネルなし |
-| `filePath` | string | 引数を所有するJavaファイル | 空値は`-`へ正規化 |
-| `className` | string | 引数を所有するクラス名 | 空値は`-`へ正規化 |
-| `methodName` | string | 引数を所有するメソッド名または`Constructor{process1}` | 空値は`-`へ正規化 |
-| `process1` | int | 所有メソッド／コンストラクタのクラス内ルート番号 | 入力欠落・非数値はCleaner全体の整数正規化でエラーとなる。代替行の既定は`-1` |
-| `argIndex` | int | 1始まりの引数宣言順。元の`argN`のN | `1`～`20` |
-| `argName` | string | JavaParserで取得した引数名 | 引数解析失敗時は`-` |
-| `argRaw` | string | 元の`argN`に格納された引数宣言全文 | 解析失敗時も元文字列を保持 |
-| `rawType` | string | JavaParserで取得した引数型の生テキスト | 引数解析失敗時は`-` |
-| `convModel` | string | 型対応表で変換した言語共通型 | 未登録型および引数解析失敗時は`OBJECT` |
-| `validationMin` | int | 対応parameter行の下限 | 結合先なしは`-1`。入力側センチネルの意味も継承 |
-| `validationMax` | int | 対応parameter行の上限 | 結合先なしは`-1`。入力側センチネルの意味も継承 |
-| `nullable` | int | 対応parameter行のnull許容状態 | 結合先なしは`-1` |
-| `rawAnnotations` | string | 対応parameter行のアノテーション全文 | 結合先なしは`-` |
-| `objectRootId` | int | `object_data.csv`に生成した型ツリールートの`objectId` | 型ツリー不要または引数解析失敗は`-1` |
-
-### 8.3 `argRaw`の分解例
-
-```text
-argRaw         = @Validated @RequestBody ConnectionSettingRequest request
-argName        = request
-rawType        = ConnectionSettingRequest
-rawAnnotations = @Validated @RequestBody
-convModel      = OBJECT
-```
-
-`rawAnnotations`は`argRaw`から直接出力した値ではなく、対応する`ast_field_level.csv`のparameter行から結合した値である。
-
-### 8.4 型ツリー生成条件
-
-次のいずれかに該当する引数型は`object_data.csv`へ型ツリーを生成する。
-
-- 配列型
-- 型引数を持つクラス／interface型
-- `convModel=OBJECT`となるクラス／interface型
-
-primitiveや、`STRING`、`NUMBER`等に変換される型引数なしの単純型は`objectRootId=-1`となる。
-
-### 8.5 実CSV確認結果
-
-| 項目 | 件数 |
-|---|---:|
-| 全引数 | 401 |
-| 正の`objectRootId` | 116 |
-| `objectRootId=-1` | 285 |
-
-正のルート116件は、`convModel=OBJECT`が91件、`COLLECTION`が24件、`MAP`が1件である。引数解析失敗の代替行は0件であり、ASTの`argN`から再構成した401件と順序を含め完全一致した。
-
----
-
-## 9. `field_data.csv`
-
-### 9.1 目的と行生成規則
-
-`ast_field_level.csv`の`fieldKind=field`行をクラスフィールド1件につき1行へ変換し、`convModel`と型ツリー参照を追加する。parameter行は対象外である。
-
-### 9.2 列定義
-
-| 列 | 型 | 目的・内容 | センチネル・特記事項 |
-|---|---|---|---|
-| `n` | int | 出力順に1から採番する実行内連番 | センチネルなし |
-| `filePath` | string | フィールドを所有するJavaファイル | 空値は`-`へ正規化 |
-| `className` | string | フィールドを所有するクラス名 | 空値は`-`へ正規化 |
-| `fieldName` | string | フィールド名 | 空値は`-`へ正規化 |
-| `rawType` | string | 入力元`fieldType` | 空値は`-`へ正規化 |
-| `convModel` | string | 型対応表で変換した言語共通型 | 未登録型または型解析失敗時は`OBJECT` |
-| `isFinal` | int | final指定の有無 | `1`はfinal、`0`は非final |
-| `validationMin` | int | 入力元の下限 | 入力元センチネルを継承 |
-| `validationMax` | int | 入力元の上限 | 入力元センチネルを継承 |
-| `nullable` | int | 入力元のnull許容状態 | 入力元センチネルを継承 |
-| `rawAnnotations` | string | 入力元のアノテーション全文 | アノテーションなしは`-` |
-| `objectRootId` | int | `object_data.csv`に生成した型ツリールートの`objectId` | 型ツリー不要または型解析失敗は`-1` |
-
-### 9.3 実CSV確認結果
-
-| 項目 | 件数 |
-|---|---:|
-| 全フィールド | 159 |
-| 正の`objectRootId` | 58 |
-| `objectRootId=-1` | 101 |
-
-正のルート58件は、`convModel=OBJECT`が45件、`COLLECTION`が11件、`MAP`が2件である。ASTフィールド159件と構造・値が一致した。
-
----
-
-## 10. `dto_data.csv`
-
-### 10.1 目的と現行の行生成規則
-
-名称はDTOデータであるが、現行実装はDTO種別を判定していない。
-
-`ast_source_file_level.csv`の非`-`の`className`を既知クラス名として収集し、`ast_field_level.csv`の`fieldKind=field`行のうち、所有クラス名が既知クラス名に含まれるフィールドを1行ずつ出力する。
-
-したがって、現行CSVが表す正確な内容は「ASTで検出した既知クラスに属するフィールドの簡易一覧」である。
-
-### 10.2 列定義
-
-| 列 | 型 | 目的・内容 | センチネル・特記事項 |
-|---|---|---|---|
-| `n` | int | 出力順に1から採番する実行内連番 | センチネルなし |
-| `filePath` | string | フィールドを所有するJavaファイル | 空値は`-`へ正規化 |
-| `dtoName` | string | 入力元の所有クラス名 | DTOであることを保証しない |
-| `fieldName` | string | フィールド名 | 空値は`-`へ正規化 |
-| `rawType` | string | 入力元`fieldType` | 空値は`-`へ正規化 |
-
-### 10.3 実CSV確認結果
-
-- 159行
-- `ast_field_level.csv`のfield行159件と1対1
-- Controller等、DTO以外のクラスフィールドも含む
-
----
-
-## 11. `return_data.csv`
-
-### 11.1 目的と行生成規則
-
-`ast_method_level.csv`の引数専用行を代表行として、メソッド／コンストラクタ1件につき1行の戻り値情報を出力する。
-
-重複排除キーは次の4項目である。
-
-```text
-filePath + className + methodName + process1
-```
-
-戻り値を持つメソッドだけでなく、`void`メソッドおよびコンストラクタも対象となる。
-
-### 11.2 列定義
-
-| 列 | 型 | 目的・内容 | センチネル・特記事項 |
-|---|---|---|---|
-| `n` | int | 出力順に1から採番する実行内連番 | センチネルなし |
-| `filePath` | string | メソッドを所有するJavaファイル | 空値は`-`へ正規化 |
-| `className` | string | メソッドを所有するクラス名 | 空値は`-`へ正規化 |
-| `methodName` | string | メソッド名または`Constructor{process1}` | 空値は`-`へ正規化 |
-| `process1` | int | 所有メソッド／コンストラクタのクラス内ルート番号 | 入力欠落時の既定は`-1` |
-| `rawType` | string | ASTメソッド行の`returnType` | コンストラクタは`-`。`void`は文字列`void` |
-| `convModel` | string | 戻り値型の言語共通型 | コンストラクタは`-`。未登録型および型解析失敗時は`OBJECT` |
-| `objectRootId` | int | `object_data.csv`に生成した戻り値型ツリールートの`objectId` | 型ツリー不要、コンストラクタまたは型解析失敗は`-1` |
-
-### 11.3 代表的な値の組合せ
-
-| 対象 | `rawType` | `convModel` | `objectRootId` |
-|---|---|---|---:|
-| コンストラクタ | `-` | `-` | `-1` |
-| `void`メソッド | `void` | 現行型対応では`OBJECT` | `-1` |
-| 単純な既知型 | Java型 | 対応する共通型 | `-1` |
-| 単純な業務オブジェクト | Java型 | `OBJECT` | 正のID |
-| 配列・ジェネリック型 | Java型 | 外側の共通型 | 正のID |
-
-### 11.4 実CSV確認結果
-
-| 項目 | 件数 |
-|---|---:|
-| 全行 | 204 |
-| 正の`objectRootId` | 141 |
-| `objectRootId=-1` | 63 |
-| `void` | 38 |
-| コンストラクタ | 1 |
-
-`ast_method_level.csv`の引数専用行204件と1対1であり、所有キーの重複はなかった。
-
----
-
-## 12. `object_data.csv`
-
-### 12.1 目的
-
-引数、クラスフィールドおよび戻り値の型を、親子関係を持つ型構造ツリーとして表現する。
-
-`ast_method_level.csv`の`process1`～`process9`が表す制御構造ツリーとは別の木構造である。
-
-### 12.2 型ツリー生成条件
-
-次の型に対してルートノードを生成する。
-
-- 配列型
-- 型引数を持つクラス／interface型
-- `convModel=OBJECT`のクラス／interface型
-
-ルートノードの`objectId`を、所有元CSVの`objectRootId`へ設定する。
-
-### 12.3 列定義
-
-| 列 | 型 | 目的・内容 | センチネル・値 |
-|---|---|---|---|
-| `objectId` | int | 実行中に全型ノードへ1から付与する一意連番 | センチネルなし。実行をまたぐ恒久IDではない |
-| `parentObjectId` | int | 親型ノードの`objectId` | ルートノードは`-1` |
-| `ownerKind` | string | 型ツリーの生成元 | `ARG`、`FIELD`、`RETURN` |
-| `filePath` | string | 所有元Javaファイル | 空値は`-`へ正規化 |
-| `className` | string | 所有元クラス名 | 空値は`-`へ正規化 |
-| `methodName` | string | ARG／RETURNの所有メソッド名 | FIELDでは`-` |
-| `ownerName` | string | ARGは引数名、FIELDはフィールド名、RETURNは`return` | 空値は`-`へ正規化 |
-| `ownerIndex` | int | ARGでは元の`argN`のN | FIELD／RETURNは`-1` |
-| `position` | string | 親に対する型ノードの位置 | `ROOT`、`ELEMENT`、`KEY`、`VALUE` |
-| `rawType` | string | 当該ノードが表すJava型構文 | センチネルなし |
-| `baseType` | string | 型引数等を除いた基底型 | 配列は`[]`、primitiveは型名、クラス型は単純名 |
-| `convModel` | string | 当該ノードの言語共通型 | 未登録型は`OBJECT` |
-| `referenceType` | string | `convModel=OBJECT`ノードの参照型名 | `OBJECT`以外は`-` |
-
-### 12.4 `position`の意味
-
-| 値 | 意味 |
-|---|---|
-| `ROOT` | 所有元の`objectRootId`が直接参照する型 |
-| `ELEMENT` | 配列要素、またはMap以外のジェネリック型引数 |
-| `KEY` | `convModel=MAP`である型の第1型引数 |
-| `VALUE` | `convModel=MAP`である型の第2型引数 |
-
-### 12.5 型別展開規則
-
-| 型 | 子ノード |
-|---|---|
-| 配列 | コンポーネント型を`ELEMENT`として1件生成 |
-| Map | 第1型引数を`KEY`、第2型引数を`VALUE`として生成 |
-| Map以外のジェネリック型 | 各型引数を`ELEMENT`として生成 |
-| 型引数なしのOBJECT | 子ノードなし |
-
-ワイルドカード型は次の順で正規化してから子ノード化する。
-
-1. `? extends T`は`T`
-2. `? super T`は`T`
-3. 無境界`?`は`Object`
-
-### 12.6 型ツリー例
-
-元の戻り値型：
-
-```java
-ResponseEntity<List<Map<String, Object>>>
-```
-
-| objectId | parentObjectId | position | rawType | baseType | convModel | referenceType |
-|---:|---:|---|---|---|---|---|
-| 327 | -1 | ROOT | `ResponseEntity<List<Map<String, Object>>>` | `ResponseEntity` | `OBJECT` | `ResponseEntity` |
-| 328 | 327 | ELEMENT | `List<Map<String, Object>>` | `List` | `COLLECTION` | `-` |
-| 329 | 328 | ELEMENT | `Map<String, Object>` | `Map` | `MAP` | `-` |
-| 330 | 329 | KEY | `String` | `String` | `STRING` | `-` |
-| 331 | 329 | VALUE | `Object` | `Object` | `OBJECT` | `Object` |
-
-### 12.7 実CSV確認結果
-
-| 項目 | 件数 |
-|---|---:|
-| 全型ノード | 562 |
-| ルートノード | 315 |
-| 子孫ノード | 247 |
-| `ownerKind=ARG` | 168 |
-| `ownerKind=FIELD` | 92 |
-| `ownerKind=RETURN` | 302 |
-| `position=ROOT` | 315 |
-| `position=ELEMENT` | 153 |
-| `position=KEY` | 47 |
-| `position=VALUE` | 47 |
-
-実CSVでは次の参照整合性を確認した。
-
-- `objectId`は1～562の連続値
-- 全非ルートノードの`parentObjectId`が実在
-- 正の`objectRootId`315件がすべて`position=ROOT`の実在ノードを参照
-- 全ルートノードがいずれかの所有元CSVから参照され、孤立ルートなし
-- `referenceType`が`-`でない条件と`convModel=OBJECT`が全562件で一致
-
----
-
-## 13. `convModel`共通仕様
-
-`convModel`は、`lang_data_models.csv`のうちConfigの`language`と一致する`data_model`から`conv_model`への対応表を使用して決定する。
-
-### 13.1 変換キー
-
-| JavaParser型 | 対応表の検索キー |
-|---|---|
-| primitive | primitive型名 |
-| class／interface | 型引数を除いた単純型名 |
-| 配列 | `[]` |
-| void | `void` |
-| その他 | JavaParserの型文字列 |
-
-対応表にキーが存在しない場合は`OBJECT`とする。
-
-### 13.2 実CSVで観測された値
-
-| `convModel` | 主な用途 |
-|---|---|
-| `STRING` | 文字列型 |
-| `NUMBER` | 数値型 |
-| `BOOLEAN` | 真偽型 |
-| `DATETIME` | 日時型 |
-| `COLLECTION` | List、配列等 |
-| `MAP` | Map型 |
-| `OBJECT` | 業務オブジェクト、未登録型、現行対応表での`void`等 |
-| `ENUM` | `enum_data.csv`で固定使用 |
-| `-` | 戻り値型が存在しないコンストラクタ |
-
-`convModel=OBJECT`だけでは、型ツリーの有無または未登録型かどうかを判断できない。型ツリーの有無は`objectRootId`と組み合わせて判定する。
-
----
-
-## 14. CSV間の対応キー
-
-### 14.1 メソッド／コンストラクタの識別
-
-現行CSVでメソッド実体を識別する基本キーは次である。
+#### 3.2.1 メソッド・コンストラクタ
 
 ```text
 filePath + className + process1
 ```
 
-`methodName`は可読性と照合に使用するが、オーバーロードがあるため単独では一意にならない。
+- `methodName`は可読性と照合に使うが、オーバーロードがあるため単独では一意にならない。
+- AST CSVでは、同じファイルに同名の型があると`className`がぶつかり得る。Cleaner CSVでは、ClassIdentityの修飾によって一意になる（整列できずに修飾しなかったファイルを除く）。
+- 特殊行（enum行・定数行・型情報行）の`process1`と`methodName`は、代表値を借りたものであり、メソッドのキーとして使わない。特殊行の所属は`filePath + className`で判断する。
 
-### 14.2 引数の対応
+#### 3.2.2 引数
 
-```text
-ast_method_level.argN
-    ↕
-args_data.process1 + argIndex=N
-```
+| CSV | キー |
+|---|---|
+| `ast_method_level.csv`の引数行 | `filePath + className + process1` ＋ `arg{N}`の`N` |
+| `method_level_cleaner.csv`の`SLOT`（`rowKind=argument`） | `filePath + className + process1 + slotIndex` |
+| `field_level_cleaner.csv`の`parameter`行 | `filePath + className + process1 + argIndex` |
+| `object_level_cleaner.csv`（`ownerKind=parameter`） | `filePath + className + process1 + argIndex` |
 
-`args_data.argRaw`は元の`argN`と一致する。
+`slotIndex`・`argIndex`は、どれも`arg{N}`の`N`と一致する。ASTのfield_levelの`parameter`行は`process1`と引数の位置を持たないため、Cleanerは使わない。
 
-`ast_field_level.csv`のparameter行との現行実装上の結合キーは次である。
-
-```text
-filePath + className + methodName + fieldName
-```
-
-この結合キーには`process1`と引数位置が含まれない。
-
-### 14.3 型ツリーの対応
+#### 3.2.3 型の木
 
 ```text
-args_data.objectRootId
-field_data.objectRootId
-return_data.objectRootId
+field_level_cleaner.objectRootId
     ↓
-object_data.objectId
+object_level_cleaner.rootId（parentNodeId=-1、position=ROOT のノード）
 ```
 
-正の`objectRootId`は必ず`parentObjectId=-1`かつ`position=ROOT`のノードを参照する。`objectRootId=-1`は型ツリー参照なしである。
+- `objectRootId=-1`は、型の木が無いことを表す。
+- 戻り値の木を指す列は無い。`object_level_cleaner`の`ownerKind=return`と`filePath + className + process1`で、メソッドの引数行に対応づける。
+- 子ノードは`parentNodeId`で親の`nodeId`を指す。
+
+#### 3.2.4 型
+
+| 対応 | キー |
+|---|---|
+| 型と各CSVの行 | `type_level_cleaner`の`filePath + typeName` ↔ Cleaner CSVの`filePath + className` |
+| 解析対象内の型 | `object_level_cleaner.typeFqn` ↔ `type_level_cleaner.fqn` |
+| 継承先 | `type_level_cleaner.refFqn` ↔ `type_level_cleaner.fqn` |
+| 外側の型 | `type_level_cleaner.outerTypeName` ↔ 同じ`filePath`の`type_level_cleaner.typeName` |
+
+#### 3.2.5 ファイル
+
+```text
+source_file_level_cleaner.filePath（directoryPath + "/" + fileName）
+    ↕
+method_level_cleaner / field_level_cleaner / type_level_cleaner / object_level_cleaner の filePath
+```
+
+`ast_source_file_level.csv`は`filePath`列を持たない。`directoryPath`（末尾の`/`を除く）と`fileName`から組み立てると、AST・Cleanerの`filePath`と一致する。
+
+#### 3.2.6 定数
+
+`method_level_cleaner.csv`の定数行の`SLOT`（`rowKind=const`）は、`filePath + className`で型に属する。`type_level_cleaner.constantCount`は、その型の定数行の`SLOT`の数と一致する（`ast_source_file_level.csv`の`constantCount`とは別の意味）。
 
 ---
 
-## 15. 実CSV検証範囲
+## 4. `ast_source_file_level.csv`
 
-確認用実CSVに対し、次をCSVパーサーで検証した。
+列定義の正は`ツール詳細設計書_java_ast.md`の6.1とする。表の中の節番号（5.3.4など）は、同じ設計書の節を指す。
 
-- 全10ファイルのヘッダーと論理レコード数
-- `process1`～`process9`の座標重複、親存在および兄弟番号連続性
-- クラスごとの`process1=1..methodCount`の対応
-- `argN`から`args_data.csv`への全401件の行・順序一致
-- ASTフィールドから`field_data.csv`および`dto_data.csv`への対応
-- AST importから`importlist_data.csv`への全476件の行・順序一致
-- `return_data.csv`と引数専用行204件の1対1対応
-- 全315件の`objectRootId`と`object_data.csv`ルートの参照整合性
-- 全562型ノードの親参照および`referenceType`規則
+```text
+appName,fileName,directoryPath,className,importList,lineCount,methodCount,variableCount,constantCount
+```
 
-`enum_data.csv`は実CSVがヘッダーのみであるため、enum列挙子のページングおよび列値は実装確認にとどまる。
+**行の生成規則：**
+
+- 1ファイルにつき、クラス外(-)行を必ず1行生成する。
+- その後ろに、型ごとのクラス行を生成する（クラス・interface → enum → recordの順。ネストした型・ローカルの型も1行ずつ）。
+
+| 列 | 内容 | 値 | 当てはまらないとき | 指す先 |
+|---|---|---|---|---|
+| appName | 対象のアプリケーション名 | Configの`targetAppName` | ― | Config |
+| fileName | ファイル名 | 拡張子付き | ― | ― |
+| directoryPath | ファイルのあるディレクトリ | `targetAppDir`からの相対で`./…`、`/`区切り | 相対にできなければ絶対パス | method・fieldの`filePath`のディレクトリ部分 |
+| className | 型の単純名 | ― | クラス外(-)行は`-` | method・fieldの`className` |
+| importList | import宣言の全文（`import …;`、コメント除去）を` / `で連結 | static importも含む | クラス行は`-`。importが無いクラス外(-)行も`-` | ― |
+| lineCount | CompilationUnitの終わりの位置の行番号 | 整数 | クラス行は`-1`。取得できなければ`0` | ― |
+| methodCount | 宣言されたメソッドとコンストラクタの数 | recordは、合成行を作る場合に1を加算する | クラス外(-)行は`0` | ― |
+| variableCount | `final`が書かれていないフィールドの変数の数 | 1つの宣言に複数の変数がある場合は個別に数える。修飾子の記述どおりに数える（interfaceのフィールドも記述どおり） | クラス外(-)行は`0` | field_levelの`field`行（constantCountとの合計） |
+| constantCount | `final`が書かれたフィールドの変数の数 | enumは列挙子の数、recordは構成要素の数を加算する | クラス外(-)行は`0` | variableCountとの合計が、その型の`field`行の数と一致する（enumは列挙子の数だけ多い） |
+
+---
+
+## 5. `ast_method_level.csv`
+
+列定義の正は`ツール詳細設計書_java_ast.md`の6.2とする。表の中の節番号（5.3.4など）は、同じ設計書の節を指す。
+
+```text
+filePath,className,methodName,process1,...,process9,processContent,role,returnType,methodType,accessModifier,arg1,...,arg20
+```
+
+**行の種類：**
+
+| 行 | process1 | process2 | process3 | processContent |
+|---|---|---|---|---|
+| 構造行 | メソッドの番号 | 1以上 | 座標 | 制御構造のテキスト |
+| 引数行 | メソッドの番号 | `0` | `0` | `引数` |
+| 空ファイル行 | `0` | `0` | `0` | 空文字 |
+| enum行 | 代表値 | `-1` | ページ | `enum` |
+| 定数行 | 代表値 | `-2` | ページ | `const` |
+| 型情報行 | 代表値 | `-3` | ページ | `type` |
+
+**行の並び：**
+
+- 1つのメソッド・コンストラクタの中では、構造行 → 引数行の順に並ぶ。
+- 各メソッド・コンストラクタに引数行を必ず1行生成する（引数が無い場合もarg列がすべて`-`の行を生成する）。
+- 型の最後に特殊行が付く（順は5.3.4）。
+- 空ファイル行は、型宣言が1つも無いファイル（`package-info.java`など）にだけ生成する。
+
+| 列 | 内容 | 値 | 当てはまらないとき | 指す先 |
+|---|---|---|---|---|
+| filePath | ファイルのパス | `targetAppDir`からの相対で`./…`、`/`区切り | 相対にできなければ絶対パス | fieldの`filePath` |
+| className | 型の単純名 | ― | 空ファイル行は拡張子付きのファイル名 | source・fieldの`className` |
+| methodName | メソッド名 | コンストラクタは`Constructor{process1}`。特殊行は`Constructor{代表値}`（5.3.4） | 空ファイル行は`-` | fieldの`parameter`行の`methodName` |
+| process1 | 型の中のメソッドの番号 | 1始まり。採番の順は5.3.4。特殊行は代表値 | 空ファイル行は`0` | ― |
+| process2～process9 | 制御構造の位置 | 構造行：その深さの兄弟の中の番号（1始まり）、それより深い列は`0`。引数行：すべて`0`。特殊行：`process2`にマーカー、`process3`にページ（0始まり）、ほかは`0` | 空ファイル行はすべて`0` | ― |
+| processContent | 行の中身 | 構造行：5.4の形式。ほかは行の種類の値 | 空ファイル行は空文字 | ― |
+| role | Javadocの全文（`/** */`を含む） | 構造行と引数行は、同じメソッドの値 | Javadocが無いとき・合成行・特殊行・空ファイル行は`記載なし` | ― |
+| returnType | 戻り値の型 | JavaParserの型の文字列（`void`を含む） | コンストラクタ・合成行・特殊行・空ファイル行は`-` | ― |
+| methodType | メソッドの性質 | 書かれた修飾子に応じて`静的`・`抽象`・`synchronized`・`final`をこの順に`+`で連結。recordの宣言されたコンストラクタは`record`、合成行は`record+暗黙` | 該当なし・クラス/interface/enumのコンストラクタ・特殊行・空ファイル行は`-` | ― |
+| accessModifier | 修飾子のキーワード | ソースの記述にある修飾子（`public`・`static`・`final`など）を空白区切りで連結。合成行はrecord宣言の修飾子 | 修飾子が無いとき・特殊行・空ファイル行は`-` | ― |
+| arg1～arg20 | 行の種類ごとの要素 | 引数行：引数の宣言（アノテーション・`final`・型・`...`・名前。コメント除去）を宣言順に。enum行：列挙子名。定数行：`名前 = 初期化式`。型情報行：5.3.7の要素 | 空きは`-`。構造行・空ファイル行はすべて`-`。引数行は21件目以降を出力しない（特殊行はページ分割する） | 引数行の要素は、fieldの`parameter`行。`methodtypeparam`の番号は`process1` |
+
+---
+
+## 6. `ast_field_level.csv`
+
+列定義の正は`ツール詳細設計書_java_ast.md`の6.3とする。表の中の節番号（5.3.4など）は、同じ設計書の節を指す。
+
+```text
+filePath,className,methodName,fieldKind,fieldName,fieldType,isFinal,validationMin,validationMax,nullable,rawAnnotations,isStatic,accessModifier
+```
+
+**行の生成規則：**
+
+- 型ごとに、`field`行（recordは構成要素 → 本体で宣言されたフィールドの順）を出力し、その後にメソッド・コンストラクタの順で`parameter`行を出力する。
+- 1つのフィールド宣言に複数の変数がある場合は、変数ごとに1行とする。
+- `parameter`行は、引数の数にかかわらずすべての引数を出力する（method_levelのarg列と異なり、21件目以降も出力する）。
+
+| 列 | 内容 | 値 | 当てはまらないとき | 指す先 |
+|---|---|---|---|---|
+| filePath | ファイルのパス | method_levelと同じ | ― | methodの`filePath` |
+| className | 型の単純名 | ― | ― | source・methodの`className` |
+| methodName | 引数の所属するメソッド | メソッド名、または`Constructor{process1}` | `field`行は空文字 | methodの`methodName` |
+| fieldKind | 行の種類 | `field` / `parameter`。recordの構成要素は、`field`行と、コンパクトコンストラクタまたは合成行の`parameter`行の両方に出る | ― | ― |
+| fieldName | 名前 | フィールド・引数・構成要素の名前 | ― | ― |
+| fieldType | 型 | JavaParserの型の文字列。可変長引数は要素の型（`...`は付かない。`...`はmethod_levelのarg列に残る） | ― | ― |
+| isFinal | finalかどうか | `1`/`0`。interfaceのフィールドとrecordの構成要素は`1`。`parameter`行は`final`が書かれていれば`1` | ― | ― |
+| validationMin | 下限の境界値 | `@Min`の`value`、`@Size`の`min`のうち、アノテーションの並びで最初に当たったもの。long の10進数 | アノテーションが無い・定数参照・演算式などは`-1` | ― |
+| validationMax | 上限の境界値 | `@Max`の`value`、`@Size`の`max`のうち、アノテーションの並びで最初に当たったもの。long の10進数 | 同上 | ― |
+| nullable | nullを許すか | `0`：`@NotNull`・`@NotBlank`・`@NotEmpty`、`1`：`@Nullable`。アノテーションの並びで最初に当たったもの | `-1` | ― |
+| rawAnnotations | アノテーションの全文（コメント除去）を空白区切りで連結 | ― | アノテーションが無ければ`-` | ― |
+| isStatic | staticかどうか | `1`/`0`。interfaceのフィールドは`1` | recordの構成要素と`parameter`行は`0` | ― |
+| accessModifier | 修飾子のキーワード | フィールドの修飾子をソースの記述どおり空白区切りで連結（例：`private static final`） | 修飾子が無いとき・`parameter`行・recordの構成要素は`-` | ― |
+
+**境界値の数値化：**
+
+| 項目 | 内容 |
+|---|---|
+| 記述形式 | 単一値の形式（`@Min(1)`）と名前付き形式（`@Min(value = 1)`）の両方を扱う。`@Size`は名前付き形式の`min`・`max`を扱う |
+| アノテーション名 | 修飾付きの名前（`@jakarta.validation.constraints.Min`）も単純名で判定する |
+| 数値化 | JavaParserの整数リテラル（int / long）として数値化し、`L`接尾辞、`_`区切り、16進数・8進数・2進数の表記を扱う。long に収まらない符号なしの表記は、そのビット列のlongの値とする |
+| 符号 | 単項の`-`（重なった場合は反転）・`+`を扱う |
+| 定数参照・演算式 | 解決しない。`-1`とする |
+
+**暗黙の修飾子の扱い：**
+
+interfaceのフィールドの暗黙のstatic finalを反映するのは、field_levelの`isStatic`・`isFinal`と、定数行の対象の判定だけとする。source_file_levelの`variableCount`・`constantCount`、method_levelの`methodType`・`accessModifier`、field_levelの`accessModifier`は、ソースの記述どおりとし、解釈は後段（Cleaner）が行う。
+
+---
+
+## 7. `source_file_level_cleaner.csv`
+
+列定義の正は`ツール詳細設計書_java_ast_cleaner.md`の6.2とする。表の中の節番号（5.14など）は、同じ設計書の節を指す。
+
+```text
+n,appName,fileName,directoryPath,filePath,className,lineCount,methodCount,variableCount,constantCount,importIndex,importRaw,importName,isStatic,isWildcard,importTypeName,importMemberName
+```
+
+| 列 | 内容 | 値 | 当てはまらないとき | 指す先 |
+|---|---|---|---|---|
+| n | 行番号 | 1始まりの連番 | ― | ― |
+| appName・fileName・directoryPath | ASTの値 | ― | 空なら`-` | ― |
+| filePath | ファイルのパス | `directoryPath`（末尾の`/`を除く）＋`/`＋`fileName` | ― | method・field・type・objectの`filePath` |
+| className | 型の名前 | ASTの値。同名の型はClassIdentityの修飾名 | クラス外(-)行は`-` | 各CSVの`className`、typeの`typeName` |
+| lineCount・methodCount・variableCount・constantCount | ASTの値をそのまま | ― | 空なら`-1`・`0`・`0`・`0` | ― |
+| importIndex | ファイルの中のimportの番号 | 1始まり | importの行でなければ`-1` | ― |
+| importRaw | import宣言の全文 | `import …;` | `-` | ― |
+| importName | `import`・`static`・`;`・`.*`を除いた名前 | ― | `-` | ― |
+| isStatic・isWildcard | static importか、`.*`か | `1`/`0` | `0` | ― |
+| importTypeName | importの型の単純名 | 5.6の`typeName` | `-` | ― |
+| importMemberName | 単一のstatic importのメンバー名 | 5.6の`memberName` | `-` | ― |
+
+---
+
+## 8. `method_level_cleaner.csv`
+
+列定義の正は`ツール詳細設計書_java_ast_cleaner.md`の6.3とする。表の中の節番号（5.14など）は、同じ設計書の節を指す。
+
+```text
+n,rowType,rowKind,filePath,className,methodName,process1,...,process9,processContent,role,returnType,methodType,accessModifier,controlKind,controlText,controlText2,controlText3,catchTypeCount,mtStatic,mtAbstract,mtSynchronized,mtFinal,mtRecord,mtImplicit,amVisibility,amAbstract,amDefault,amNative,amStrictfp,unknownModifiers,itemKind,itemIndex,itemText,slotIndex,slotRaw,argName,argTypeRaw,argIsFinal,argIsVarArgs,argAnnotationsRaw,constName,constValue,constValueState,refKind,refName,enumConstName
+```
+
+ASTのmethod_levelの1行につき、`BASE`の行の直後に、その行の`ITEM`・`SLOT`の行が続く（5.11）。
+
+| 列 | 内容 | 値 | 当てはまらないとき | 指す先 |
+|---|---|---|---|---|
+| n | 行番号 | 1始まり | ― | ― |
+| rowType | 行の形 | `BASE`・`ITEM`・`SLOT` | ― | ― |
+| rowKind | ASTの行の種類 | 4.5のラベル | ― | ― |
+| filePath・className・methodName | ASTの値。classNameは修飾後 | ― | 空なら`-` | field・objectの同名の列 |
+| process1～process9 | ASTの値 | ― | 空なら`0` | ― |
+| processContent | ASTの値をそのまま | ― | ― | ― |
+| role・returnType・methodType・accessModifier | ASTの値をそのまま | ― | 空なら`-` | ― |
+| controlKind | 制御構造の種類 | `if`・`else if`・`else`・`for`・`foreach`・`while`・`do`・`case`・`default`・`try`・`catch`・`finally`・`unknown`（構造行の`BASE`・`ITEM`） | `-` | ― |
+| controlText | 制御構造の中身1 | `if`・`else if`・`while`・`do`：条件。`case`：ラベル全体。`catch`：括弧の中。`for`：初期化（`, `で連結）。`foreach`：変数。`unknown`：`processContent`の全文。forの解析に失敗したときは括弧の中の全体 | `-`（forの初期化が無いときも`-`） | ― |
+| controlText2 | 制御構造の中身2 | `for`：条件。`foreach`：iterable | `-` | ― |
+| controlText3 | 制御構造の中身3 | `for`：更新（`, `で連結） | `-` | ― |
+| catchTypeCount | catchの型の数 | catchの`BASE`のみ | `-1` | ― |
+| mtStatic・mtAbstract・mtSynchronized・mtFinal・mtRecord・mtImplicit | `methodType`を`+`で分けた語 | それぞれ`静的`・`抽象`・`synchronized`・`final`・`record`・`暗黙`（すべての行に付く） | `-` | ― |
+| amVisibility | `accessModifier`の可視性 | `public`・`protected`・`private` | `-` | ― |
+| amAbstract・amDefault・amNative・amStrictfp | `accessModifier`の語 | それぞれ`abstract`・`default`・`native`・`strictfp` | `-` | ― |
+| unknownModifiers | 上のどれにも当たらない修飾子 | 空白で連結。`static`・`final`・`synchronized`は`methodType`と同じ事実のため入れない | `-` | ― |
+| itemKind | `ITEM`の種類 | `caseLabel`・`catchType` | `-` | ― |
+| itemIndex | `ITEM`の番号 | 1始まり | `-1` | ― |
+| itemText | `ITEM`の中身 | caseのラベル、catchの型 | `-` | ― |
+| slotIndex | `SLOT`の位置 | 引数行：arg列の番号。enum行・定数行・型情報行：ページ×20＋arg列の番号 | `-1` | fieldの`argIndex`、objectの`argIndex` |
+| slotRaw | arg列の値 | ― | `-` | ― |
+| argName・argTypeRaw | 引数の名前・型の文字列 | 引数行の`SLOT`。型は可変長の記号・アノテーション・finalを除いた型の式 | `-` | fieldの`parameter`行 |
+| argIsFinal・argIsVarArgs | finalか、可変長か | `1`/`0` | `0` | ― |
+| argAnnotationsRaw | 引数のアノテーション | 空白で連結 | `-` | ― |
+| constName | 定数名 | 定数行の`SLOT`の`=`の左 | `-` | ― |
+| constValue | 定数の値 | 整数（long） | `-1` | ― |
+| constValueState | 定数の値の状態 | 定数行の`SLOT`：`確定`・`未解決`。引数行の`SLOT`の解析に失敗したとき：`PARSE_ERROR` | `-` | ― |
+| refKind・refName | 型情報行の`SLOT`のキーワードと残り | `package`・`outer`・`kind`・`typeparam`・`methodtypeparam`・`extends`・`implements` | `-`（空白が無ければrefKindに全体、refNameは`-`） | ― |
+| enumConstName | 列挙子名 | enum行の`SLOT` | `-` | ― |
+
+---
+
+## 9. `field_level_cleaner.csv`
+
+列定義の正は`ツール詳細設計書_java_ast_cleaner.md`の6.4とする。表の中の節番号（5.14など）は、同じ設計書の節を指す。
+
+```text
+n,filePath,className,methodName,process1,argIndex,fieldKind,fieldName,fieldType,isFinal,isVarArgs,rawAnnotations,annotationState,VALUE_MIN_INT,VALUE_MIN_DEC,VALUE_MIN_STATE,VALUE_MIN_SOURCE,VALUE_MIN_INCLUSIVE,VALUE_MAX_INT,VALUE_MAX_DEC,VALUE_MAX_STATE,VALUE_MAX_SOURCE,VALUE_MAX_INCLUSIVE,LENGTH_MIN,LENGTH_MAX,LENGTH_STATE,LENGTH_SOURCE,SIZE_MIN,SIZE_MAX,SIZE_STATE,SIZE_SOURCE,DIGITS_INTEGER,DIGITS_FRACTION,DIGITS_STATE,DIGITS_SOURCE,NULL_RULE,NULL_RULE_SOURCE,HAS_GROUPS,GROUPS_VALUE,BIND_REQUIRED,BIND_DEFAULT_VALUE,objectRootId,isStatic,accessModifier
+```
+
+先に`field`行（ASTのfield_levelの順）、その後に`parameter`行（ASTのmethod_levelの引数行の順、arg列の順）を出力する。
+
+| 列 | 内容 | 値 | 当てはまらないとき | 指す先 |
+|---|---|---|---|---|
+| n | 行番号 | 1始まり | ― | ― |
+| filePath・className | ファイル・型（修飾後） | ― | ― | method・objectの同名の列 |
+| methodName・process1・argIndex | 引数の持ち主と位置 | `parameter`行のみ。`argIndex`はarg列の番号 | `field`行は`-`・`-1`・`-1` | methodの引数行の`SLOT`（`slotIndex`） |
+| fieldKind | 行の種類 | `field`・`parameter` | ― | ― |
+| fieldName | 名前 | ― | 引数の解析に失敗したら`-` | ― |
+| fieldType | 型 | `field`：ASTの`fieldType`。`parameter`：解析した型の文字列（可変長引数は要素の型） | 引数の解析に失敗したらarg列の値の全文 | ― |
+| isFinal | finalか | `field`：ASTの値。`parameter`：解析した値 | ― | ― |
+| isVarArgs | 可変長か | `1`/`0` | `field`行は`0` | ― |
+| rawAnnotations | アノテーションの全文 | `field`：ASTの値。`parameter`：解析したアノテーションを空白で連結 | `-` | ― |
+| annotationState | アノテーション（引数は引数全体）の解析結果 | `確定`・`PARSE_ERROR` | ― | ― |
+| VALUE_MIN_INT・VALUE_MAX_INT | 下限・上限の整数 | long | 空（SQLiteでNULL） | ― |
+| VALUE_MIN_DEC・VALUE_MAX_DEC | 下限・上限の小数 | 正規化した10進数の文字列 | 空（SQLiteでNULL） | ― |
+| VALUE_MIN_STATE・VALUE_MAX_STATE | 下限・上限の状態 | 4.3の値 | `-` | ― |
+| VALUE_MIN_SOURCE・VALUE_MAX_SOURCE | 値を出したアノテーション | 単純名 | `-` | ― |
+| VALUE_MIN_INCLUSIVE・VALUE_MAX_INCLUSIVE | 境界を含むか | `1`/`0` | `-` | ― |
+| LENGTH_MIN・LENGTH_MAX | 長さの下限・上限 | 整数 | 空（SQLiteでNULL） | ― |
+| SIZE_MIN・SIZE_MAX | 要素数の下限・上限 | 整数 | 空（SQLiteでNULL） | ― |
+| DIGITS_INTEGER・DIGITS_FRACTION | 整数部・小数部の桁数 | 整数 | 空（SQLiteでNULL） | ― |
+| LENGTH_STATE・SIZE_STATE・DIGITS_STATE | 2つの値をまとめた状態 | `未解決` ＞ `対象外` ＞ `確定` ＞ `-`の強い方 | `-` | ― |
+| LENGTH_SOURCE・SIZE_SOURCE・DIGITS_SOURCE | 値を出したアノテーション | 1つ目の値（MIN・INTEGER）側、無ければ2つ目の値側の単純名 | `-` | ― |
+| NULL_RULE・NULL_RULE_SOURCE | null可否と、そのアノテーション | 5.12の規則 | `-` | ― |
+| HAS_GROUPS・GROUPS_VALUE | `groups`があるか、その値 | `1`/`0`、トリミングした値 | `0`・`-` | ― |
+| BIND_REQUIRED・BIND_DEFAULT_VALUE | 引数の結び付けの属性 | トリミングした値 | `-` | ― |
+| objectRootId | 型の木の根 | objectの`rootId` | staticフィールド・引数の解析失敗は`-1` | objectの`rootId` |
+| isStatic | staticか | `field`：ASTの値（列が無いASTの出力では`0`） | `parameter`行は`0` | ― |
+| accessModifier | 修飾子 | `field`：ASTの値 | `parameter`行は`-` | ― |
+
+---
+
+## 10. `type_level_cleaner.csv`
+
+列定義の正は`ツール詳細設計書_java_ast_cleaner.md`の6.5とする。表の中の節番号（5.14など）は、同じ設計書の節を指す。
+
+```text
+n,filePath,typeName,packageName,outerTypeName,fqn,typeKind,refKind,refIndex,refName,refFqn,constantCount
+```
+
+型の並びは、method_levelに型情報行・定数行が現れた順とする。
+
+| 列 | 内容 | 値 | 当てはまらないとき | 指す先 |
+|---|---|---|---|---|
+| n | 行番号 | 1始まり | ― | ― |
+| filePath・typeName | 型の位置と名前（修飾後） | ― | ― | 各CSVの`filePath`・`className` |
+| packageName | パッケージ | 型情報行の`package` | `-` | ― |
+| outerTypeName | 直近の外側の型 | 型情報行の`outer`（修飾後） | `-` | 同じファイルの`typeName` |
+| fqn | 完全修飾名 | 5.7.1 | ― | objectの`typeFqn`、`refFqn` |
+| typeKind | 型の種別 | 5.7.2 | ― | ― |
+| refKind・refIndex・refName | 継承の種類・番号・書かれた名前 | `extends`・`implements`、1始まり、型情報行の値 | `-`・`-1`・`-` | ― |
+| refFqn | 継承先の完全修飾名 | 5.7.3で解析対象内の型として特定できたもの | `-` | `fqn` |
+| constantCount | 定数行に出力された定数の数 | 整数（ASTの`constantCount`とは別の意味） | `0` | methodの定数行の`SLOT` |
+
+---
+
+## 11. `object_level_cleaner.csv`
+
+列定義の正は`ツール詳細設計書_java_ast_cleaner.md`の6.6とする。表の中の節番号（5.14など）は、同じ設計書の節を指す。
+
+```text
+n,rootId,nodeId,parentNodeId,depth,filePath,className,methodName,process1,ownerKind,ownerName,argIndex,position,positionIndex,rawType,baseType,typeSimpleName,typeFqn,convModel,typeState,isArray,arrayDepth,isVarArgs,wildcardKind,typeUseAnnotationsRaw,unresolvedReason
+```
+
+登録の順は、field_level_cleanerの`field`行 → `parameter`行 → 戻り値とする。
+
+| 列 | 内容 | 値 | 当てはまらないとき | 指す先 |
+|---|---|---|---|---|
+| n | 行番号 | 1始まり | ― | ― |
+| rootId | 持ち主ごとの木の番号 | 1始まり | ― | fieldの`objectRootId` |
+| nodeId | ノードの番号 | 全体で1始まりの連番 | ― | ― |
+| parentNodeId | 親のノード | ― | 根は`-1` | `nodeId` |
+| depth | 深さ | 根は`0` | ― | ― |
+| filePath・className | 持ち主の位置 | ― | ― | field・methodの同名の列 |
+| methodName・process1 | 持ち主のメソッド | ― | `field`は`-`・`-1` | methodの同名の列 |
+| ownerKind | 持ち主の種類 | `field`・`parameter`・`return` | ― | ― |
+| ownerName | 持ち主の名前 | フィールド名・引数名・`return` | ― | ― |
+| argIndex | 引数の位置 | `parameter`のarg列の番号 | `-1` | fieldの`argIndex` |
+| position | 親から見た位置 | `ROOT`・`ELEMENT`・`KEY`・`VALUE`・`TYPE_ARG`（5.14） | ― | ― |
+| positionIndex | 同じ親の中の番号 | 1始まり（型引数は何番目か） | ― | ― |
+| rawType | 型の文字列 | ― | ― | ― |
+| baseType | 基底の名前 | 配列は`[]`、プリミティブはその名前、`void`、クラスは単純名（修飾を除く） | 解析失敗は`-` | ― |
+| typeSimpleName | 単純名 | クラスは単純名、それ以外は`baseType` | 解析失敗は`-` | ― |
+| typeFqn | 解析対象内の型の完全修飾名 | `typeState=PROJECT_TYPE`のとき | `-` | typeの`fqn` |
+| convModel | 言語共通の型 | 5.14 | 解析失敗は`OBJECT` | `lang_data_models`の`conv_model` |
+| typeState | 型の状態 | `RESOLVED`・`PROJECT_TYPE`・`UNRESOLVED`・`PARSE_ERROR` | ― | ― |
+| isArray・arrayDepth | 配列か、次元 | `1`/`0`、整数 | `0` | ― |
+| isVarArgs | 可変長引数の根か | `1`/`0` | `0` | ― |
+| wildcardKind | ワイルドカードの種類 | `extends`・`super` | `-` | ― |
+| typeUseAnnotationsRaw | 型に付いたアノテーション | 空白で連結 | `-` | ― |
+| unresolvedReason | `UNRESOLVED`の理由 | `TYPE_VARIABLE`・`WILDCARD`・`UNKNOWN_TYPE` | `-` | ― |
+
+---
+
+## 12. `convModel`の値
+
+`convModel`は、object_level_cleanerの型のノードごとに付く言語共通の型である。決め方は`ツール詳細設計書_java_ast_cleaner.md`の5.14による。
+
+| 値 | 付け方 |
+|---|---|
+| `BOOLEAN`・`CHAR`・`COLLECTION`・`DATE`・`DATETIME`・`DECIMAL`・`FILE`・`MAP`・`NUMBER`・`SET`・`STRING` | `lang_data_models.csv`（`language=java`）の`conv_model`の値。型の名前、または基底名で対応表に当たったもの。配列は対応表の`[]`の値（無ければ`COLLECTION`） |
+| `VOID` | Cleanerが付ける。`void` |
+| `ENUM` | Cleanerが付ける。解析対象内の型で、種別が`ENUM`のもの |
+| `OBJECT` | Cleanerが付ける。ワイルドカード、型変数、解析対象内のenum以外の型、特定できない型、解析できなかった型 |
+
+`convModel=OBJECT`だけでは、解析対象内の型か、特定できない型かを判断できない。`typeState`・`unresolvedReason`と組み合わせて判断する。

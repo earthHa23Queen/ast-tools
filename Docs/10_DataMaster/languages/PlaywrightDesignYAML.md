@@ -1,7 +1,7 @@
 ```yaml
 # ==============================================================================
 # Architecture Definition: Playwright OOM (Operation Object Model)
-# Author: Matsushita R&D Team
+# Author: earthHa23Queen
 # Version: 1.0.0
 # Description:
 #   A custom UI test architecture built on Playwright (TypeScript).
@@ -11,7 +11,7 @@
 #
 # Source Philosophy:
 #   Playwright (TS) -> Page Object Model (POM)
-#   Matsushita OOM  -> Operation Object Model (OOM) v1.0.0  [this file]
+#   Custom OOM      -> Operation Object Model (OOM) v1.0.0  [this file]
 # ==============================================================================
 
 architecture_profile:

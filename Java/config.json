@@ -1,5 +1,7 @@
 {
     "language": "java",
+    "qualityLevel": 9,
+    "dtoExpandDepth": 3,
     "outputDir": "./results",
     "targetAppDir": "YOUR-APP-PATH",
     "targetAppName": "YOUR-APP-NAME",
@@ -10,5 +12,7 @@
     "sourceFileCsv": "ast_source_file_level.csv",
     "methodCsv": "ast_method_level.csv",
     "fieldCsv": "ast_field_level.csv",
-    "langDataModelsCsv": "../Docs/10_DataMaster/lang_data_models.csv"
+    "langDataModelsCsv": "../Docs/10_DataMaster/lang_data_models.csv",
+
+    "annotationConfigJson": "./java_ast_cleaner/annotation_config.json"
 }

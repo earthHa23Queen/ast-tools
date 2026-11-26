@@ -24,8 +24,9 @@ public final class TestDataCsvReader {
         require(header,
                 "CaseNo", "dataId", "targetId", "dataRole", "convModel",
                 "mirrorX", "mirrorY", "mirrorZ",
-                "validationMin", "validationMax", "nullable",
-                "referenceType", "fixedValue", "referenceValues");
+                "validationMin", "validationMax",
+                "validationMinInclusive", "validationMaxInclusive", "validationFraction",
+                "nullable", "referenceType", "fixedValue", "referenceValues");
 
         Map<TestDataKey, TestDataInstruction> result = new LinkedHashMap<>();
         for (int i = 1; i < rows.size(); i++) {
@@ -45,6 +46,9 @@ public final class TestDataCsvReader {
                     value(row, header, "mirrorZ"),
                     value(row, header, "validationMin"),
                     value(row, header, "validationMax"),
+                    value(row, header, "validationMinInclusive"),
+                    value(row, header, "validationMaxInclusive"),
+                    value(row, header, "validationFraction"),
                     parseBoolean(value(row, header, "nullable")),
                     value(row, header, "referenceType"),
                     value(row, header, "fixedValue"),

@@ -1,0 +1,68 @@
+﻿n,vocab_type,vocab_id,vocab_name,group_id,opposite_id,needs_second_run,needs_partner,requires_basis,ref_format,unit_test_use,memo
+1,OBSERVATION,exception,例外,-,-,0,,,-,USE,発生する/しない。例外クラスは補助パラメータ。クラスが不明なら「正常終了しない」の粒度(TestOracleRule §15)
+2,OBSERVATION,input_rejection,入力拒否,-,-,0,,,-,USE,拒否の観測方法(例外/戻り値のエラー/検証結果)と例外クラスは補助パラメータ。SUT の振る舞いを観測すること(R1)
+3,OBSERVATION,return_value,戻り値の値,-,-,0,,,-,USE,比較方法(等値/同一参照)と許容誤差は補助パラメータ
+4,OBSERVATION,return_field,戻り値のフィールド,-,-,0,,,-,USE,観測位置はフィールドの経路
+5,OBSERVATION,return_path,戻り値の入れ子の経路,-,-,0,,,-,USE,観測位置は経路の式
+6,OBSERVATION,return_container,戻り値のコンテナ,-,-,0,,,-,USE,観点(件数/空/要素/順序/キー/値)と経路は補助パラメータ
+7,OBSERVATION,response,レスポンス,-,-,0,,,-,USE,status の範囲と body の経路は補助パラメータ
+8,OBSERVATION,return_type_property,戻り値の型の性質,-,-,0,,,-,USE,単独の判定としては不可(TestOracleRule §16)
+9,OBSERVATION,dependency_invocation,依存先の呼び出し,-,-,0,,,-,USE,観測位置は依存先とメソッド。回数と呼び出し順は補助パラメータ
+10,OBSERVATION,dependency_argument,依存先への引数,-,-,0,,,-,USE,観測位置は依存先・メソッド・引数の位置・引数内の経路
+11,OBSERVATION,state_change,状態変化,-,-,0,,,-,USE,観測位置は対象(SUT 自身/引数)と経路。比較の相手は実行前の値など
+12,OBSERVATION,input_unchanged,入力の不変,-,-,0,,,-,USE,観測位置は dataId または引数の位置と経路。比較の相手は実行前の値
+13,OBSERVATION,persistence,永続化などの副作用,-,-,0,,,-,INTEGRATION_ONLY,単体テストでは dependency_invocation・dependency_argument で表す。詳細は結合テスト以降
+14,OBSERVATION,instance_creation,インスタンス生成・初期状態,-,-,0,,,-,USE,観測位置は初期状態の経路
+15,OBSERVATION,input_reached,入力値の到達,-,-,0,,,-,MERGED,観測対象としては使わない。関係 reached・not_substituted に統合(#20)
+16,OBSERVATION,execution_relation,実行どうしの関係,-,-,1,,,-,USE,2回目の実行の内容(逆変換メソッド・変える入力)は補助パラメータ
+17,RELATION,equals,一致,equality,not_equals,,1,,-,-,
+18,RELATION,not_equals,不一致,equality,equals,,1,,-,-,
+19,RELATION,same,同一参照,equality,not_same,,1,,-,-,
+20,RELATION,not_same,同一参照でない,equality,same,,1,,-,-,
+21,RELATION,contains,含む,containment,not_contains,,1,,-,-,
+22,RELATION,not_contains,含まない,containment,contains,,1,,-,-,例:パスワードが応答に含まれない
+23,RELATION,starts_with,で始まる,containment,not_starts_with,,1,,-,-,"例:戻り値が固定値 ""copy_"" で始まる"
+24,RELATION,not_starts_with,で始まらない,containment,starts_with,,1,,-,-,
+25,RELATION,ends_with,で終わる,containment,not_ends_with,,1,,-,-,例:戻り値が入力データ table で終わる
+26,RELATION,not_ends_with,で終わらない,containment,ends_with,,1,,-,-,
+27,RELATION,is_null,null である,nullness_emptiness,is_not_null,,0,,-,-,
+28,RELATION,is_not_null,null でない,nullness_emptiness,is_null,,0,,-,-,
+29,RELATION,is_empty,空である,nullness_emptiness,is_not_empty,,0,,-,-,
+30,RELATION,is_not_empty,空でない,nullness_emptiness,is_empty,,0,,-,-,
+31,RELATION,size_equals,件数一致,count,not_size_equals,,1,,-,-,
+32,RELATION,not_size_equals,件数不一致,count,size_equals,,1,,-,-,
+33,RELATION,in_range,範囲内,range,not_in_range,,1,,-,-,範囲の上下限が比較の相手
+34,RELATION,not_in_range,範囲外,range,in_range,,1,,-,-,範囲の上下限が比較の相手
+35,RELATION,occurs,発生する(クラスを問わない),occurrence,not_occurs,,0,,-,-,例外クラスまでは決められず「正常終了しない」の粒度のとき
+36,RELATION,not_occurs,発生しない,occurrence,occurs,,0,,-,-,
+37,RELATION,occurs_class,指定した例外クラスが発生する,occurrence,not_occurs_class,,0,,-,-,例外クラスは補助パラメータ
+38,RELATION,not_occurs_class,指定した例外クラスが発生しない,occurrence,occurs_class,,0,,-,-,発生しない、または指定以外の例外が発生する。FAIL 条件の記録なので R2(関係を「または」でつながない)には反しない
+39,RELATION,invoked_exactly,ちょうど n 回呼ばれる,invocation,not_invoked_exactly,,0,,-,-,回数 n は補助パラメータ。呼ばれないことは n=0 で表す(表し方を1つにする)
+40,RELATION,not_invoked_exactly,n 回ではない,invocation,invoked_exactly,,0,,-,-,0 回も n+1 回以上も含む(例:二重削除)
+41,RELATION,invoked_at_least,n 回以上呼ばれる,invocation,not_invoked_at_least,,0,,-,-,回数 n は補助パラメータ
+42,RELATION,not_invoked_at_least,n 回未満,invocation,invoked_at_least,,0,,-,-,
+43,RELATION,invoked_in_order,決められた順番で呼ばれる,invocation,not_invoked_in_order,,0,,-,-,順番は補助パラメータ(例:削除してから挿入)
+44,RELATION,not_invoked_in_order,決められた順番で呼ばれない,invocation,invoked_in_order,,0,,-,-,順序が違う、またはどれかが呼ばれない
+45,RELATION,unchanged,不変,execution_relation,changed,,1,,-,-,比較の相手は実行前の値
+46,RELATION,changed,変化した,execution_relation,unchanged,,1,,-,-,比較の相手は実行前の値。反対語があるため not_ を付けない
+47,RELATION,independent,独立,execution_relation,not_independent,,1,,-,-,無関係な入力を変えても結果が変わらない
+48,RELATION,not_independent,独立でない,execution_relation,independent,,1,,-,-,
+49,RELATION,sensitive,感応,execution_relation,not_sensitive,,1,,-,-,対象の入力を変えると結果が変わる
+50,RELATION,not_sensitive,感応しない,execution_relation,sensitive,,1,,-,-,
+51,RELATION,idempotent,冪等,execution_relation,not_idempotent,,1,,-,-,
+52,RELATION,not_idempotent,冪等でない,execution_relation,idempotent,,1,,-,-,
+53,RELATION,round_trip,往復,execution_relation,not_round_trip,,1,,-,-,例:decode(encode(x)) = x
+54,RELATION,not_round_trip,往復しない,execution_relation,round_trip,,1,,-,-,
+55,RELATION,deterministic,決定性,execution_relation,not_deterministic,,1,,-,-,同じ入力で同じ結果。誤った実装でも決定的なら PASS するため検出力は弱い
+56,RELATION,not_deterministic,決定的でない,execution_relation,deterministic,,1,,-,-,例:RandomStringUtils の結果が毎回変わる
+57,RELATION,reached,到達,reach,not_reached,,1,,-,-,仕様上、入力値が結果に残ることが期待される場合に限る(TestOracle §30.10)
+58,RELATION,not_reached,到達しない,reach,reached,,1,,-,-,
+59,RELATION,not_substituted,置換されない,reach,substituted,,1,,-,-,
+60,RELATION,substituted,置換される,reach,not_substituted,,1,,-,-,反対語(二重否定を避ける)のため not_ を付けない
+61,PARTNER_SOURCE,input_data,入力データ,-,-,,,0,DATA_ID,-,データ指示の dataId
+62,PARTNER_SOURCE,runtime_argument,実行時の引数,-,-,,,0,ARG_INDEX,-,実際に渡した引数の位置
+63,PARTNER_SOURCE,stub_value,依存先のスタブ,-,-,,,0,DATA_ID,-,役割 STUB の dataId
+64,PARTNER_SOURCE,fixed_value,固定値,-,-,,,1,LITERAL,-,根拠の区分(Javadoc/annotation/仕様書)が必須。過剰特定の危険が大きい
+65,PARTNER_SOURCE,other_execution,別の実行,-,-,,,0,EXECUTION,-,execution_relation(実行どうしの関係)でのみ使う
+66,PARTNER_SOURCE,pre_execution_value,実行前の値,-,-,,,0,DATA_ID_OR_ARG_INDEX,-,state_change・input_unchanged で使う
+67,PARTNER_SOURCE,none,なし,-,-,,,0,-,-,比較の相手を持たない判定

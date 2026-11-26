@@ -19,12 +19,24 @@ import java.util.List;
  * while, do-while, switch の case/default（従来型・アロー型どちらのSwitchEntryも
  * 同じAPIで扱えるため区別していない）, try / catch / finally, ラベル付き文
  *
+ * 透過的に展開する（処理単位としては扱わない）もの：
+ * ブロック文、ラベル付き文、synchronizedブロック
+ *
+ * 【今回の修正1】synchronizedブロックに未対応だったため、その内部にある
+ * if・for等の制御構造が丸ごと出力されていなかった。裸のブロック文と同じく
+ * 透過的に展開するよう修正した（processContentの語彙・座標の規則は変更なし）。
+ *
+ * 【今回の修正4】条件式・caseのラベル・catchの引数に含まれるコメントを除去する。
+ * JavaParserの既定の出力はコメントを含むため、CSVの1セルに改行やコメントが
+ * 混入し、後段（Cleaner）のトリミングの前提が壊れていた。
+ *
  * TS版との差分（言語仕様の違いによる意図的な調整）：
  * ・for-in に直接対応するJava構文は存在しないため実装していない
  * ・【Java拡張】Javaのtry文は複数catch節を許容する（TS/JSは1つのcatchしか持てない）ため、
  * catch節ごとに個別の処理単位として展開する
  * 対象外（式レベルの分岐であり、この設計の対象外。TS版と同様の理由）：
- * 三項演算子（a ? b : c）、&& / || による短絡評価
+ * 三項演算子（a ? b : c）、&& / || による短絡評価、ラムダ式の本体、
+ * 匿名クラス・ローカルクラスの内部、switch式
  */
 public class StructureExtractor {
 
@@ -82,7 +94,8 @@ public class StructureExtractor {
     }
 
     // statements配下の「直下」にある制御構造を、同じ深さの処理単位として抽出する
-    // ブロック文（{ ... }）はそれ自体を処理単位とはせず、透過的に中身を展開する
+    // ブロック文（{ ... }）・ラベル付き文・synchronizedブロックは
+    // それ自体を処理単位とはせず、透過的に中身を展開する
     private List<ControlUnit> extractTopLevelUnits(List<Statement> statements) {
         List<ControlUnit> units = new ArrayList<>();
 
@@ -94,7 +107,7 @@ public class StructureExtractor {
             if (stmt.isForStmt()) {
                 ForStmt f = stmt.asForStmt();
                 String init = joinExpressions(f.getInitialization());
-                String compare = f.getCompare().map(Node::toString).orElse("");
+                String compare = f.getCompare().map(AstText::print).orElse("");
                 String update = joinExpressions(f.getUpdate());
                 units.add(new ControlUnit(
                         String.format("for (%s; %s; %s)", init, compare, update),
@@ -105,21 +118,21 @@ public class StructureExtractor {
                 // Javaの拡張for（for-each）はTSのfor-ofに相当する最も近い概念として採用した
                 ForEachStmt fe = stmt.asForEachStmt();
                 units.add(new ControlUnit(
-                        String.format("for (%s : %s)", fe.getVariable().toString(), fe.getIterable().toString()),
+                        String.format("for (%s : %s)", AstText.print(fe.getVariable()), AstText.print(fe.getIterable())),
                         toStatementList(fe.getBody())));
                 continue;
             }
             if (stmt.isWhileStmt()) {
                 WhileStmt w = stmt.asWhileStmt();
                 units.add(new ControlUnit(
-                        "while (" + w.getCondition().toString() + ")",
+                        "while (" + AstText.print(w.getCondition()) + ")",
                         toStatementList(w.getBody())));
                 continue;
             }
             if (stmt.isDoStmt()) {
                 DoStmt d = stmt.asDoStmt();
                 units.add(new ControlUnit(
-                        "do {} while (" + d.getCondition().toString() + ")",
+                        "do {} while (" + AstText.print(d.getCondition()) + ")",
                         toStatementList(d.getBody())));
                 continue;
             }
@@ -139,11 +152,17 @@ public class StructureExtractor {
                 // 【Java拡張】複数catch節をすべて個別の処理単位として展開する
                 for (CatchClause cc : t.getCatchClauses()) {
                     units.add(new ControlUnit(
-                            "catch (" + cc.getParameter().toString() + ")",
+                            "catch (" + AstText.print(cc.getParameter()) + ")",
                             new ArrayList<>(cc.getBody().getStatements())));
                 }
                 t.getFinallyBlock()
                         .ifPresent(fb -> units.add(new ControlUnit("finally", new ArrayList<>(fb.getStatements()))));
+                continue;
+            }
+            if (stmt.isSynchronizedStmt()) {
+                // 【修正1】synchronizedブロックは分岐でも繰り返しでもないため処理単位化せず、
+                // 裸のブロック文と同じく中身を同じ深さで透過的に展開する
+                units.addAll(extractTopLevelUnits(stmt.asSynchronizedStmt().getBody().getStatements()));
                 continue;
             }
             if (stmt.isLabeledStmt()) {
@@ -172,7 +191,7 @@ public class StructureExtractor {
         boolean isFirst = true;
 
         while (current != null) {
-            String condText = current.getCondition().toString();
+            String condText = AstText.print(current.getCondition());
             units.add(new ControlUnit(
                     (isFirst ? "if (" : "else if (") + condText + ")",
                     toStatementList(current.getThenStmt())));
@@ -207,7 +226,7 @@ public class StructureExtractor {
     private String joinExpressions(List<? extends Node> nodes) {
         List<String> texts = new ArrayList<>();
         for (Node n : nodes) {
-            texts.add(n.toString());
+            texts.add(AstText.print(n));
         }
         return String.join(", ", texts);
     }

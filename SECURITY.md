@@ -4,7 +4,7 @@
 
 | Version | Supported |
 | --- | --- |
-| 0.2.x | ✅ |
+| v3 | ✅ |
 
 ---
 
@@ -14,13 +14,20 @@ ast-tools is a **local static analysis tool** intended for use in development en
 
 - It does **not** run a server, expose any network interface, or handle user authentication.
 - It reads source code from a local directory path specified in `config.ts` / `config.json`.
-- Output files (JSON, CSV, Markdown) are written to a local directory only.
+- Output files (JSON, CSV, Markdown), the SQLite database file (`SQLite/ast_tools.db`), and the archives for the AI
+  (`SQLite/results/test_spec_generation_input.tar.gz`, `BackendTest/results/testcode_generation_input.tar.gz`) are written to a local directory only.
 
 There is no remote execution, no web-facing endpoint, and no data transmission of any kind.
 
 Note: `Playwright/dom_playwright` uses Playwright to control a browser and therefore
 sends HTTP requests to the configured target URL. This communication is limited
 to the local or development-environment URL explicitly set by the user.
+
+Note: The archives for the AI are meant to be uploaded **by the user** to a generative AI service of the user's choice.
+ast-tools itself never sends them. They do not contain the method bodies of the source code, but they do contain
+the structure extracted by the AST and Cleaner (signatures, annotations, Javadoc, field and type information,
+and the condition expressions of control structures), together with the prompts and masters.
+Check their contents before uploading them, and upload them only to a service that your project allows.
 
 ---
 
@@ -45,7 +52,8 @@ This project explicitly adopts the **Apache License 2.0** for JavaParser.
 
 | Package | Version | License | Note |
 | --- | --- | --- | --- |
-| junit-jupiter | 5.10.2 | EPL-2.0 | Test scope only. Not included in any distributed artifact |
+| junit-jupiter | 5.10.2 | EPL-2.0 | Required at runtime. This module is a library for test code, so the project under test uses it in the test scope |
+| mockito-core | 5.23.0 | MIT | Same as above. Used to create mocks of dependencies |
 
 ### Typescript/typescript_ast
 
@@ -125,7 +133,7 @@ We will respond as promptly as possible and coordinate disclosure timing.
 
 | バージョン | サポート状況 |
 | --- | --- |
-| 0.2.x | ✅ |
+| v3 | ✅ |
 
 ---
 
@@ -135,13 +143,19 @@ ast-toolsは**開発環境でのローカル静的解析ツール**です。
 
 - サーバーの起動、ネットワークインターフェースの公開、認証処理は**一切行いません**。
 - `config.ts` / `config.json` に指定されたローカルパスからソースコードを読み込みます。
-- 出力ファイル（JSON・CSV・Markdown）はローカルディレクトリにのみ書き込まれます。
+- 出力ファイル（JSON・CSV・Markdown）、SQLite の DB ファイル（`SQLite/ast_tools.db`）、AI に渡すアーカイブ
+  （`SQLite/results/test_spec_generation_input.tar.gz`・`BackendTest/results/testcode_generation_input.tar.gz`）は、ローカルディレクトリにのみ書き込まれます。
 
 リモート実行・Web公開エンドポイント・データ送信は存在しません。
 
 なお、`Playwright/dom_playwright` は Playwright を用いてブラウザを操作するため、
 指定された対象URLへHTTPリクエストを送信します。この通信は、対象として
 明示的に設定したローカルまたは開発環境のURLに限定されます。
+
+また、AI に渡すアーカイブは、利用者が**自分の手で**、利用者の選んだ生成AIのサービスへアップロードするためのものです。
+ast-tools 自体がアーカイブを送信することはありません。アーカイブには、ソースコードのメソッドの本文は含まれませんが、
+AST と Cleaner が取り出した構造（シグネチャ・注釈・Javadoc・フィールドと型の情報・制御構造の条件式）と、プロンプトとマスタが含まれます。
+アップロードする前に中身を確かめ、プロジェクトで認められたサービスにだけアップロードしてください。
 
 ---
 
@@ -166,7 +180,8 @@ JavaParserはApache License 2.0とLGPL-3.0のデュアルライセンスです�
 
 | パッケージ | バージョン | ライセンス | 備考 |
 | --- | --- | --- | --- |
-| junit-jupiter | 5.10.2 | EPL-2.0 | testスコープのみ。配布物には含まれない |
+| junit-jupiter | 5.10.2 | EPL-2.0 | 実行に必要。このモジュールはテストコード用のライブラリのため、対象のプロジェクトでは test スコープで使う |
+| mockito-core | 5.23.0 | MIT | 同上。依存先のモックの作成に使う |
 
 ### Typescript/typescript_ast
 

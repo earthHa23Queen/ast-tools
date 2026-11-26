@@ -1,194 +1,157 @@
 -- ============================================================
--- test_spec
--- ============================================================
-
--- target単位のJOIN・抽出
-CREATE INDEX IF NOT EXISTS idx_test_spec_target_id
-ON test_spec(targetId);
-
-
--- X candidate membership
-CREATE INDEX IF NOT EXISTS idx_test_spec_target_x
-ON test_spec(
-    targetId,
-    観点ID_X
-);
-
-
--- Y candidate membership / Y coverage
-CREATE INDEX IF NOT EXISTS idx_test_spec_target_y
-ON test_spec(
-    targetId,
-    観点ID_Y
-);
-
-
--- Z candidate membership
-CREATE INDEX IF NOT EXISTS idx_test_spec_target_z
-ON test_spec(
-    targetId,
-    観点ID_Z
-);
-
-
--- CaseNo重複チェック
-CREATE INDEX IF NOT EXISTS idx_test_spec_case_no
-ON test_spec(
-    CaseNo
-);
-
-
--- 論理ケース重複チェック
-CREATE INDEX IF NOT EXISTS idx_test_spec_logical_case
-ON test_spec(
-    targetId,
-    観点ID_X,
-    観点ID_Y,
-    観点ID_Z
-);
-
-
--- ============================================================
--- test_spec_validation_candidates
--- ============================================================
-
--- PRIMARY KEY(targetId, axis, mirrorId) が既にあるなら、
--- targetId → axis → mirrorId の検索INDEXは追加不要。
+-- no.30 index
 --
--- Y candidateだけを先に絞る処理が多いため、
--- axis起点の検索用INDEXを追加する。
-CREATE INDEX IF NOT EXISTS idx_test_spec_validation_candidates_axis
-ON test_spec_validation_candidates(
-    axis,
-    targetId,
-    mirrorId
-);
-
-
--- ============================================================
--- test_spec_validation_targets
+-- ビューが結合・絞り込みに使う列へインデックスを張る。
+--
+-- 方針
+--   ・SQLiteはビューを実体化しないため、ビューを何段重ねても
+--     最終的には実テーブルの列へ到達する。インデックスはそこで効く。
+--   ・行種別の判別（rowType / rowKind / fieldKind など）は
+--     ほぼ全てのビューで使われるため、複合インデックスの先頭に置く。
+--   ・結合キー（filePath / className / process1 / fqn / rootId）を優先する。
 -- ============================================================
 
--- targetId PRIMARY KEY のため追加INDEX不要。
+-- ------------------------------------------------------------
+-- source_file_level_cleaner
+-- ------------------------------------------------------------
+CREATE INDEX IF NOT EXISTS idx_sfc_file
+    ON source_file_level_cleaner (filePath);
 
--- ============================================================
--- args_data
--- ============================================================
+CREATE INDEX IF NOT EXISTS idx_sfc_class
+    ON source_file_level_cleaner (className, filePath);
 
--- method単位の引数取得
--- v_junit_data_instruction_expand / v_all_targets の双方で使用
-CREATE INDEX IF NOT EXISTS idx_args_data_method
-ON args_data(
-    filePath,
-    className,
-    methodName,
-    process1,
-    argIndex
-);
+CREATE INDEX IF NOT EXISTS idx_sfc_import
+    ON source_file_level_cleaner (importIndex, filePath);
 
+-- ------------------------------------------------------------
+-- method_level_cleaner
+-- ------------------------------------------------------------
+CREATE INDEX IF NOT EXISTS idx_mlc_kind
+    ON method_level_cleaner (rowType, rowKind);
 
--- objectRootIdを持つ構造化引数の取得
-CREATE INDEX IF NOT EXISTS idx_args_data_object_root_id
-ON args_data(
-    objectRootId
-)
-WHERE objectRootId > 0;
+CREATE INDEX IF NOT EXISTS idx_mlc_method
+    ON method_level_cleaner (rowType, rowKind, filePath, className, process1);
 
+CREATE INDEX IF NOT EXISTS idx_mlc_coord
+    ON method_level_cleaner (filePath, className, process1, process2);
 
--- ============================================================
--- object_data
--- ============================================================
+CREATE INDEX IF NOT EXISTS idx_mlc_type
+    ON method_level_cleaner (rowKind, className, refKind);
 
--- ARRAY / COLLECTION / MAP の子ノード探索
--- 今回の有限level展開で最重要
-CREATE INDEX IF NOT EXISTS idx_object_data_parent_object_id
-ON object_data(
-    parentObjectId,
-    objectId
-);
+-- ------------------------------------------------------------
+-- field_level_cleaner
+-- ------------------------------------------------------------
+CREATE INDEX IF NOT EXISTS idx_flc_kind
+    ON field_level_cleaner (fieldKind);
 
+CREATE INDEX IF NOT EXISTS idx_flc_param
+    ON field_level_cleaner (fieldKind, filePath, className, process1, argIndex);
 
--- objectIdはPRIMARY KEYのため単独INDEX追加不要。
+CREATE INDEX IF NOT EXISTS idx_flc_field
+    ON field_level_cleaner (fieldKind, filePath, className, fieldName);
 
+CREATE INDEX IF NOT EXISTS idx_flc_root
+    ON field_level_cleaner (objectRootId);
 
--- ============================================================
--- dto_data
--- ============================================================
+-- ------------------------------------------------------------
+-- type_level_cleaner
+-- ------------------------------------------------------------
+CREATE INDEX IF NOT EXISTS idx_tlc_fqn
+    ON type_level_cleaner (fqn);
 
--- referenceType(dtoName) からDTO field一覧を取得
-CREATE INDEX IF NOT EXISTS idx_dto_data_dto_name
-ON dto_data(
-    dtoName,
-    filePath,
-    fieldName
-);
+CREATE INDEX IF NOT EXISTS idx_tlc_name
+    ON type_level_cleaner (filePath, typeName);
 
+CREATE INDEX IF NOT EXISTS idx_tlc_ref
+    ON type_level_cleaner (refKind, refFqn);
 
--- ============================================================
--- field_data
--- ============================================================
+-- ------------------------------------------------------------
+-- object_level_cleaner
+-- ------------------------------------------------------------
+CREATE INDEX IF NOT EXISTS idx_olc_root
+    ON object_level_cleaner (rootId, depth);
 
--- dto_dataから実フィールド情報へのJOIN
-CREATE INDEX IF NOT EXISTS idx_field_data_dto_field
-ON field_data(
-    filePath,
-    className,
-    fieldName
-);
+CREATE INDEX IF NOT EXISTS idx_olc_parent
+    ON object_level_cleaner (parentNodeId);
 
+CREATE INDEX IF NOT EXISTS idx_olc_node
+    ON object_level_cleaner (nodeId);
 
--- objectRootIdを持つFieldから
--- ARRAY / COLLECTION / MAP構造へ接続
-CREATE INDEX IF NOT EXISTS idx_field_data_object_root_id
-ON field_data(
-    objectRootId
-)
-WHERE objectRootId > 0;
+CREATE INDEX IF NOT EXISTS idx_olc_owner
+    ON object_level_cleaner (ownerKind, filePath, className, process1, argIndex);
 
+CREATE INDEX IF NOT EXISTS idx_olc_typefqn
+    ON object_level_cleaner (typeState, typeFqn);
 
--- ============================================================
--- enum_data
--- ============================================================
+-- ------------------------------------------------------------
+-- カタログ
+-- ------------------------------------------------------------
+CREATE INDEX IF NOT EXISTS idx_x_leaf
+    ON mirror_x_axis (root_id, leaf_id);
 
--- enumName単位のJOINおよびenumIndex順GROUP_CONCAT
-CREATE INDEX IF NOT EXISTS idx_enum_data_name_index
-ON enum_data(
-    enumName,
-    enumIndex
-);
+CREATE INDEX IF NOT EXISTS idx_x_edge
+    ON mirror_x_axis (leaf_id, leaf_edge_id);
 
+CREATE INDEX IF NOT EXISTS idx_x_id
+    ON mirror_x_axis (x_id);
 
--- ============================================================
--- lang_data_models
--- ============================================================
+CREATE INDEX IF NOT EXISTS idx_y_root
+    ON mirror_y_axis (root_id, y_id);
 
--- LOWER(language)='java' + data_model の検索
--- SQL側がLOWER(language)を使用しているため式INDEXとする
-CREATE INDEX IF NOT EXISTS idx_lang_data_models_language_model
-ON lang_data_models(
-    LOWER(language),
-    data_model
-);
+CREATE INDEX IF NOT EXISTS idx_z_kind
+    ON mirror_z_axis (z_kind, z_id);
 
+-- ------------------------------------------------------------
+-- マスタ
+-- ------------------------------------------------------------
+CREATE INDEX IF NOT EXISTS idx_lang_model
+    ON lang_data_models (language, data_model);
 
--- ============================================================
--- return_data
--- ============================================================
+CREATE INDEX IF NOT EXISTS idx_xrank
+    ON x_axis_rank (conv_model, quality_id, rank);
 
--- v_all_targets / v_ai_input生成時のmethod単位JOIN
-CREATE INDEX IF NOT EXISTS idx_return_data_method
-ON return_data(
-    filePath,
-    className,
-    methodName,
-    process1
-);
+CREATE INDEX IF NOT EXISTS idx_quota
+    ON quality_level_quota (quality_level, conv_model, quality_id);
 
+CREATE INDEX IF NOT EXISTS idx_zx
+    ON z_x_element (z_id);
 
--- ============================================================
--- SQLite query planner statistics
--- ============================================================
+-- ------------------------------------------------------------
+-- オラクルのマスタ
+-- ------------------------------------------------------------
+CREATE INDEX IF NOT EXISTS idx_ovoc_id
+    ON oracle_vocabulary (vocab_id);
 
-ANALYZE;
+CREATE INDEX IF NOT EXISTS idx_ovoc_type
+    ON oracle_vocabulary (vocab_type, vocab_id);
 
-PRAGMA optimize;
+CREATE INDEX IF NOT EXISTS idx_oobsrel
+    ON oracle_observation_relation (observation_id, relation_id);
+
+-- ------------------------------------------------------------
+-- テスト仕様書・スナップショット
+-- ------------------------------------------------------------
+CREATE INDEX IF NOT EXISTS idx_spec_target
+    ON test_spec (targetId);
+
+CREATE INDEX IF NOT EXISTS idx_spec_axis
+    ON test_spec (targetId, 観点ID_X, 観点ID_Y, 観点ID_Z);
+
+CREATE INDEX IF NOT EXISTS idx_snapc_axis
+    ON test_spec_validation_candidates (axis, mirrorId);
+
+CREATE INDEX IF NOT EXISTS idx_snapi_target
+    ON test_spec_validation_inputs (targetId, axis, mirrorId);
+
+-- test_spec_oracle_line（CaseNo, columnKind, lineNo）と
+-- test_spec_validation_oracle_candidates（targetId, observationId）は、
+-- 主キーの索引で足りるため、個別のインデックスは張らない。
+
+CREATE INDEX IF NOT EXISTS idx_spec_data_target
+    ON test_spec_data (targetId);
+
+CREATE INDEX IF NOT EXISTS idx_spec_data_axis
+    ON test_spec_data (targetId, 観点ID_X, 観点ID_Y, 観点ID_Z);
+
+CREATE INDEX IF NOT EXISTS idx_tdi_case_data
+    ON test_data_instruction (CaseNo, dataId);

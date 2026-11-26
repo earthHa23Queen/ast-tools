@@ -25,8 +25,10 @@ public final class TestDataReplayReader {
         require(header,
                 "CaseNo", "dataId", "targetId", "dataRole", "convModel",
                 "mirrorX", "mirrorY", "mirrorZ",
-                "validationMin", "validationMax", "nullable", "referenceType",
-                "elementIndex", "valueState", "actualValue", "actualLength", "runMode");
+                "validationMin", "validationMax",
+                "validationMinInclusive", "validationMaxInclusive", "validationFraction",
+                "nullable", "referenceType",
+                "elementIndex", "valueState", "actualValue", "actualLength", "runMode", "reason");
 
         Map<TestDataEvidenceKey, TestDataEvidence> result = new LinkedHashMap<>();
         for (int i = 1; i < rows.size(); i++) {
@@ -46,13 +48,17 @@ public final class TestDataReplayReader {
                     value(row, header, "mirrorZ"),
                     value(row, header, "validationMin"),
                     value(row, header, "validationMax"),
+                    value(row, header, "validationMinInclusive"),
+                    value(row, header, "validationMaxInclusive"),
+                    value(row, header, "validationFraction"),
                     parseBoolean(value(row, header, "nullable")),
                     value(row, header, "referenceType"),
                     Integer.parseInt(value(row, header, "elementIndex")),
                     ValueState.valueOf(value(row, header, "valueState").trim().toUpperCase()),
                     value(row, header, "actualValue"),
                     Integer.parseInt(value(row, header, "actualLength")),
-                    TestDataMode.from(value(row, header, "runMode"))
+                    TestDataMode.from(value(row, header, "runMode")),
+                    value(row, header, "reason")
             );
 
             TestDataEvidence previous = result.putIfAbsent(evidence.key(), evidence);

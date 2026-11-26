@@ -1,1 +1,1 @@
-添付のファイルを解凍し中にあるプロンプトに従って処理を行ってください。
+添付の test_spec_generation_input.tar.gz を展開し、最初に prompt/prompt_test_spec_generation.md を全文確認し、以降はその指示に「完全に」従い完遂してください。

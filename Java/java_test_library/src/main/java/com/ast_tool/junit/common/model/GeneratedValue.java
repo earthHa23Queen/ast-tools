@@ -19,7 +19,7 @@ public record GeneratedValue(ValueState state, String serializedValue) {
     }
 
     public int actualLength() {
-        if (state == ValueState.NULL || state == ValueState.NO_VALUE) {
+        if (state == ValueState.NULL || state == ValueState.NO_VALUE || state == ValueState.UNREPRESENTABLE) {
             return -1;
         }
         return serializedValue.codePointCount(0, serializedValue.length());

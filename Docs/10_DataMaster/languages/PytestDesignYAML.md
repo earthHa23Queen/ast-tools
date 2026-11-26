@@ -2,7 +2,7 @@
 
 # ==============================================================================
 # Architecture Definition: Pytest OOM (Operation Object Model)
-# Author: Matsushita R&D Team
+# Author: earthHa23Queen
 # Version: 3.0.0
 # Description: 
 #   A custom unit/module testing architecture adapted from Playwright's Page Object Model.

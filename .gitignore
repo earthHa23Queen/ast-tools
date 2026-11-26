@@ -1,4 +1,5 @@
 node_modules
+.claude/settings.local.json
 target
 *zip
 *.tar.gz
@@ -7,3 +8,4 @@ target
 **/results/*.xlsx
 **/results/*.md
 **/results/*/**
+~$*.*

@@ -1,129 +1,332 @@
-# ast-tools
+# ast-tools v3
 
-## What is this
-
-This is an implementation record of a test design pipeline that places a deterministic input domain model (AST parsing + SQLite) in the front stage, and limits the role of the LLM strictly to the "semantic connection of finalized information". 
-
-Initially, only AST parsing was implemented as a tool to facilitate the implementation of test data and test code. 
-As development progressed, I realized that by applying SQL and programmatic processing to the output of AST parsing, AI could generate test cases and test code more efficiently and accurately. Based on this realization, the design was completely revamped from the previous version. 
-
-It deterministically finalizes a set of test cases by combining syntactic information extracted from the source code and a test perspective catalog in SQLite, and then the LLM converts those cases into Java test code. 
-The LLM does not decide "what to test", but is limited to the role of translating already finalized specifications into executable code. 
+A toolkit that lets AI generate test specifications and test code
+**without giving the AI the source code under test**.
+AST, Cleaner, and SQLite build the material the AI uses for its judgment, deterministically.
 
 ---
 
-## Actual Measurements
+## Overview
 
-- Generation of test specifications: 13,583 cases
-  (Two independent artifacts with different architectures matched perfectly at the CaseNo level)
-- External validation using mutation testing (PIT):
-  - Pure function classes: Test Strength 100%
-  - Thin delegation layer classes: Test Strength 89%
-  - Classes with actual business logic: Test Strength 49%
-- Initial application to Apache Commons Lang3 (Defects4J target project):
-  Generated 68,607 cases
-- Compilation errors upon initial injection of generated test code into the actual project:
-  3 errors for approximately 630,000 lines (the cause converged to a single type)
-- Compilation errors upon initial injection of generated test code into the actual project:
-  3 errors for approximately 630,000 lines (the cause converged to a single type)
+Instead of reading the source code, the AI chooses from candidates that SQLite has determined,
+and writes its judgment in a fixed format.
+The AI's output is checked by SQLite and deterministic programs, not by the AI.
 
-Raw artifacts backing these numbers — including two independently generated
-JUnit test suites (ChatGPT and Claude, same input, same prompt), the
-generation input bundle (AST output, test specifications, instruction data),
-and the PIT mutation testing reports — are available under
-[`Docs/98_results_sample/`](./Docs/98_results_sample/).
-
----
----
-
-## Verification Status (As of August 2026)
-
-**Verified**  
-- Target Language: Java (Gradle / Maven, Spring Boot)
-- Execution Record: Approximately 1,200 cases executed on an actual project within a personal project
-- External Metrics: Measured by applying PIT (Mutation Testing) to 3 classes
-
-**Unverified**  
-- Large-scale demonstration on general OSS (For Apache Commons Lang3, only generation has been confirmed; execution is incomplete)
-- End-to-end execution for target languages other than Java
-
-**Known Limitations**  
-- Weak validation for structured data (contents of Collections / Maps / DTOs)
-- Lacks an axis to exhaustively cover the response patterns of dependencies (collaborators)
-- Can detect discrepancies between documentation and implementation, but determining whether that discrepancy is an "intentional design decision" or an "oversight" is beyond the scope of problems this tool handles
-
-This project is published not as a completed tool, but as an ongoing implementation record of personal research.
-
----
-
-## Overall Architecture
+### Pipeline (Java)
 
 ```text
-Source Code
-    │
-    ▼
-AST Parsing (java_ast / typescript_ast ...)
-    │  Extract syntactic information as CSV
-    ▼
-Cleaner (java_ast_cleaner ...)
-    │  Decompose complex types / DTOs into flat observational units
-    ▼
-SQLite (Cartesian product with test perspective catalog & pruning)
-    │  Deterministically finalize the set of cases
-    ▼
-Code Generation by LLM
-    │  Convert finalized cases into Java test code
-    ▼
-Runtime (java_test_library)
-    │  Generate and inject test data at runtime
-    ▼
-Evidence
-    Record used values and execution results in a reproducible form
+Source (Java)
+ → java_ast (3 AST CSVs)
+ → java_ast_cleaner (5 Cleaner CSVs)
+ → SQLite (determines X/Y/Z candidates and observation candidates)
+ → Test specification generation (AI)
+ → SQLite (import, validation by ng views, deterministic oracle decisions)
+ → Test data instruction (SQLite)
+ → JUnit generation and oracle inspection (AI)
+ → junit-common-library (creates values at runtime, Evidence, Replay, StrictMocks)
+ → PIT
 ```
 
-## Quick Start
+### Roles of each layer
 
-This is the minimal set of steps to run part of the pipeline end-to-end,
-using the simplest possible target: a method with no arguments.
-Running the full pipeline (case finalization via SQLite, prompt generation
-for the LLM, and injecting generated code into an actual project) requires
-additional setup and is not covered here.
+| Layer | Role | Main components |
+|---|---|---|
+| AST | Extracts method-level structure from Java source (classes, methods, arguments, fields, types, annotations, Javadoc, control structures) | `Java/java_ast` |
+| Cleaner | Normalizes the AST CSVs into 5 language-independent tables. Maps types to `convModel` and annotations to slots such as boundary values | `Java/java_ast_cleaner`, `lang_data_models.csv`, `annotation_config.json` |
+| SQLite | Language-agnostic. Views determine candidates and decisions, and validate the AI's output | `SQLite/` (views, tables, masters) |
+| AI (specification) | Chooses X/Y/Z from the candidates shown by SQL, decides the oracle for each case, and writes the test specification | `Docs/20_Prompt/prompt_test_spec_generation.md` |
+| AI (code) | Inspects and corrects the oracles that SQL did not determine, and generates JUnit code | `Docs/20_Prompt/BackendTest_JUnit_Generation.md` and related prompts |
+| Runtime | Creates test data values at runtime, records and replays them, and creates mocks of dependencies | `Java/java_test_library` (junit-common-library) |
+| External metric | Measures the fault-detection power of the tests by mutation testing | PIT (`pitest-maven`) |
 
-### 1. Run Java AST parsing
-
-```bash
-cd Java/java_ast
-# Set the path to the project you want to analyze in config.json
-mvn compile exec:java
-```
-
-CSV files (method-level, field-level, and source-file-level) are output
-under `Java/results/`.
-
-### 2. Inspect the output
-
-```bash
-head -5 Java/results/ast_method_level.csv
-```
-
-You should see one row per method in the target class, along with its
-signature, return type, and parameter information.
-
-### 3. Verify the test runtime in isolation
-
-```bash
-cd Java/java_test_library
-mvn clean install
-```
-
-This runs the runtime's own unit tests, confirming the basic behavior
-of test data generation and Evidence recording.
+The core idea is the **Mirror Principle**: the input domain of each item is defined finitely on three axes (X / Y / Z),
+so that test viewpoints can be calculated by SQL (`Docs/10_DataMaster/mirror_principle_spec.md`).
 
 ---
 
-Steps beyond this point — case finalization via SQLite, prompt generation
-for the LLM, and injecting generated code into an actual project — are
-documented under `Docs/`.
+## Results (v3, measured on 2026-10-06)
+
+Mutation testing with PIT on Apache Commons Lang, using only the tests generated by this toolkit.
+
+| Item | Value |
+|---|---|
+| Target | Apache Commons Lang 3.21.0-SNAPSHOT — 204 classes, 14,326 mutations |
+| Tests | 3,459 generated test classes (75,397 test cases). The human-written tests of Commons Lang were not used |
+| What the AI received | Not the method bodies of the source code. Only the structure extracted by the AST (signatures, annotations, Javadoc, and the condition expressions of control structures) |
+| PIT | pitest-maven 1.30.0, the default 11 mutators. Tests that failed without mutation were excluded (`skipFailingTests`) |
+
+| Metric | Definition | Value |
+|---|---|---|
+| Test Strength | Detected mutations / mutations covered by the tests | **58.6%** (54.8% counting KILLED only) |
+| Mutation Score | Detected mutations / all mutations | **38.7%** |
+| Line coverage | Lines executed by the tests, in the mutated classes | **65.5%** (11,075 / 16,902) |
+
+- "Detected" follows PIT: KILLED 5,169 + TIMED_OUT 174 + MEMORY_ERROR 194 = 5,537. NO_COVERAGE is 4,885.
+- About three quarters of the KILLED mutations were first detected by tests that pass without mutation. The rest were first detected by tests that are held (skipped because there is no basis for the expected value); these tests call the code under test before holding, so a mutation that makes it throw is detected.
+- No test cases were generated for 898 of the 4,363 targets. For 867 of them, none of the argument types could be determined, so they were excluded by design without guessing values. The mutations of these 898 targets are part of NO_COVERAGE.
+- For reference, the human-written test suite of Commons Lang has been reported with a mutation score of 86% and coverage of 95% ([Veloso & Hora, 2022](https://arxiv.org/abs/2203.12085)), and the project's published JaCoCo report shows about 97% line coverage ([Commons Lang JaCoCo report](https://commons.apache.org/proper/commons-lang/jacoco/index.html)). These were measured with different versions and settings, so they are reference values, not a direct comparison. The main gap is in the range the generated tests reach.
+- Detailed analysis (Japanese): `Docs/V3_PIT結果の分析.md`
+- Raw data (inputs, outputs and measurement results, including `mutations.xml` / `mutations.csv` of PIT): `Docs/98_results_sample/20261005/`. Portions derived from Apache Commons Lang remain under the Apache License 2.0 (see [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)).
+- How the AI was used (product, plan, prompts): `AI利用メモ.md` in the same folder.
+- Earlier results (August 2026, on the author's own application [spreadsheet-like-db-editor](https://github.com/earthHa23Queen/spreadsheet-like-db-editor)): `Docs/98_results_sample/20260814/`. JUnit tests generated by ChatGPT and Claude from the same input, and PIT results for 3 classes (`TableNameValidator`, `ConnectionUseCase`, `ImportUseCase`). How the AI was used is in `AI利用メモ.md` in the same folder.
+
+---
+
+## Supported Languages / Tools
+
+### Test generation pipeline
+
+| Language | AST | Cleaner | Runtime | Status |
+|---|---|---|---|---|
+| Java | `java_ast` | `java_ast_cleaner` | `java_test_library` | ✅ Implemented (v3) |
+| TypeScript | `typescript_ast` | 🔲 | 🔲 | AST only |
+
+### Standalone parsers (outside the pipeline)
+
+| Tool | What it extracts | Status |
+|---|---|---|
+| `React/react_transition` | Screen transition paths (React Router v6) | ✅ Implemented (ts-morph) |
+| `React/react_ui_element` | UI elements per screen (MUI compatible) | ✅ Implemented (ts-morph) |
+| `Playwright/dom_playwright` | Captures screen HTML with Playwright | ✅ Implemented |
+| `Playwright/dom_tree_ast` | DOM tree and scopes from captured HTML | ✅ Implemented |
+
+---
+
+## Repository Structure
+
+```
+ast-tools/
+├── Java/                         # Test generation pipeline (Java)
+│   ├── config.json               # ⚙️ Settings for AST, Cleaner, and SQLite
+│   ├── java_ast/                 # AST (3 CSVs)
+│   ├── java_ast_cleaner/         # Cleaner (5 CSVs)
+│   └── java_test_library/        # Runtime (junit-common-library)
+├── SQLite/                       # create / dml_insert / dml_delete / drop / select / view
+├── Shells/windows/               # Shells for building the DB and importing / exporting (Git Bash)
+├── BackendTest/                  # Input archive for test code generation
+├── Docs/                         # Design documents, masters (catalogs), prompts
+├── Typescript/                   # typescript_ast (AST only)
+├── React/                        # react_transition / react_ui_element
+├── Playwright/                   # dom_playwright / dom_tree_ast
+└── OldVersion/                   # v1 (java_ast_v1 / tsjs_ast_v1)
+```
+
+---
+
+## Getting Started (Java pipeline)
+
+**Prerequisites:** Java 17+, Maven 3.8+, Git Bash (Windows), sqlite3
+
+The shells ask for the target language when they start. Choose Java.
+
+> **Note:** The language menus of the shells (`Shells/windows/selectLanguage.sh`, used by `importCleaner.sh` and `setConfig.sh` that `resetAll.sh` runs, and the menu of `BackendTest/packageTestCodeInput.sh`)
+> also list languages and frameworks other than Java: TypeScript, C#, Go, PHP, Python, Ruby, Playwright, React, Angular, and Vue.
+> These choices are reserved for planned support and cannot be used in v3. Selecting one of them does not work,
+> because the Cleaner, configuration files, or folders for it are not included in this repository.
+
+1. **Settings** — edit `Java/config.json`.
+
+   ```json
+   {
+     "language": "java",
+     "qualityLevel": 9,
+     "dtoExpandDepth": 3,
+     "outputDir": "./results",
+     "targetAppDir": "YOUR APP SOURCE PATH",
+     "targetAppName": "your-app-name",
+     "langDataModelsCsv": "../Docs/10_DataMaster/lang_data_models.csv",
+     "annotationConfigJson": "./java_ast_cleaner/annotation_config.json"
+   }
+   ```
+
+   Optional: `caseNoPrefix` (system ID of CaseNo), `fileVolumeMin` / `fileVolumeMax`, `projectInfoFiles` (absolute paths of project information, such as the README, passed to the AI).
+
+2. **AST**
+
+   ```bash
+   cd Java/java_ast
+   mvn clean package
+   java -jar target/java-ast-v2-2.0.0-with-dependencies.jar
+   ```
+
+   Without an argument, `../config.json` (`Java/config.json`) is read.
+
+3. **Cleaner**
+
+   ```bash
+   cd Java/java_ast_cleaner
+   mvn clean package
+   java -jar target/java-ast-cleaner-1.0.0-with-dependencies.jar ../config.json
+   ```
+
+4. **Build the DB** — `Shells/windows/resetAll.sh` (creates tables, indexes, and views, then imports the masters, the Cleaner CSVs, and the settings).
+
+5. **Input for test specification generation** — `Shells/windows/packageTestSpecInput.sh` creates `SQLite/results/test_spec_generation_input.tar.gz`. Give it to the AI and get `test_spec.csv`.
+
+6. **Import and validation** — put `test_spec.csv` in `SQLite/results/` and run `Shells/windows/importTestSpec.sh` (it also runs `refreshValidation.sh`). Then run `exportTestSpec.sh` and `exportDataInstruction.sh`.
+
+7. **Input for test code generation** — `BackendTest/packageTestCodeInput.sh` creates `BackendTest/results/testcode_generation_input.tar.gz`. Give it to the AI and get the JUnit code.
+
+8. **Run** — run the generated tests in the target project with `junit-common-library`, and measure them with PIT (`pitest-maven`).
+
+Do not run `exportAiInput.sh` or `packageTestSpecInput.sh` again between steps 5 and 6.
+The candidates the AI saw and the candidates used for validation would no longer match.
+
+Details of each tool, CSV, and view are in `Docs/` (`Docs/04_ToolDesign/`, `Docs/03_DatabaseDesign/`).
+
+---
+
+## Getting Started (standalone parsers)
+
+**Prerequisites:** Node.js 18+
+
+### TypeScript AST
+
+```bash
+cd Typescript/typescript_ast
+npm install
+# Edit config.ts and set TARGET_APP_DIR
+npx ts-node main.ts
+```
+
+Outputs 3 CSVs (`ast_source_file_level.csv` / `ast_method_level.csv` / `ast_field_level.csv`).
+
+### Screen Transition Parser (React)
+
+```bash
+cd React/react_transition
+npm install
+# Edit React/config.ts and set TARGET_APP_DIR
+npx ts-node main.ts
+```
+
+#### Output files
+
+| File | Contents |
+|---|---|
+| `adjacency_table.csv` | All screen transition edges (from/to path, component, transition type) |
+| `path_forward.csv` | Forward paths from start — with cost and test phase |
+| `path_reverse.csv` | Reverse paths back to start — with cost and test phase |
+| `path_summary.json` | maxCost, total paths per phase, unresolved paths |
+
+#### Path cost and test phase
+
+| Cost | Test Phase |
+|---|---|
+| 0 | Unit test |
+| 1 to (maxCost - 1) | Integration test |
+| maxCost | System test |
+
+### UI Element Parser (React)
+
+```bash
+cd React/react_ui_element
+npm install
+# Edit React/config.ts and set TARGET_APP_DIR / TARGET_DIR_PATTERNS
+npx ts-node main.ts
+```
+
+For MUI or other component libraries, add mappings in `CUSTOM_COMPONENT_MAP` in `React/config.ts`.
+
+#### Output files
+
+| File | Contents |
+|---|---|
+| `ui_elements.json` | Full structured data per screen (AI input format) |
+| `ui_elements.csv` | Flat format — all elements with 50+ attributes |
+| `ui_elements.md` | Human-readable overview grouped by scope |
+
+#### Key attributes extracted
+
+| Group | Attributes | Use |
+|---|---|---|
+| Identifier | id, name, className, data-testid, type, role | Locator targeting |
+| Label | labelText, placeholder, aria-label | Test spec item names |
+| Constraints | maxLength, minLength, max, min, step, pattern | Boundary value test design |
+| Transition | href, target, formAction | Link to react_transition output |
+| State | isRequired, isDisabled, isReadonly, isHidden | Operation scope filtering |
+| Accessibility | aria-expanded, aria-controls, aria-haspopup | Dynamic UI (accordion, modal) |
+| Scope | parentScopeTag, siblingCount, scopeGroupId | Page Object Static Root / Scope |
+| Playwright | interactionType, mirrorAxisX, playwrightMethodPrefix | Method name derivation |
+
+### DOM (Playwright)
+
+```bash
+cd Playwright/dom_playwright
+npm install
+npm run dom:get          # Captures screen HTML
+
+cd ../dom_tree_ast
+npm install
+npx ts-node main.ts      # dom_tree_raw.csv / scope_resolved.csv
+```
+
+---
+
+## Architecture Context
+
+```
+Your application source code
+    ↓
+    ├── java_ast → java_ast_cleaner → SQLite → AI   → Test specifications / unit test code
+    ├── react_transition                             → Screen transition paths (CSV)
+    └── react_ui_element / dom_tree_ast              → UI elements per screen (JSON / CSV)
+    ↓
+mirror-framework
+    → Test scenarios via boolean / domain operations
+    ↓
+playwright-framework-guide
+    → Playwright E2E test implementation
+```
+
+---
+
+## Dependencies
+
+### java_ast / java_ast_cleaner
+
+| Package | Version | License |
+|---|---|---|
+| javaparser-core | 3.26.1 | Apache-2.0 / LGPL-3.0 |
+| jackson-databind | 2.17.1 | Apache-2.0 |
+
+### java_test_library (junit-common-library)
+
+| Package | Version | License |
+|---|---|---|
+| junit-jupiter | 5.10.2 | EPL-2.0 |
+| mockito-core | 5.23.0 | MIT |
+
+### typescript_ast
+
+| Package | Version | License |
+|---|---|---|
+| ts-morph | ^18.0.0 | MIT |
+| iconv-lite | ^0.7.2 | MIT |
+
+### react_transition / react_ui_element
+
+| Package | Version | License |
+|---|---|---|
+| ts-morph | ^18.0.0 | MIT |
+| typescript | ^5.5.0 | Apache-2.0 |
+| ts-node | ^10.9.1 | MIT |
+
+### dom_playwright / dom_tree_ast
+
+| Package | Version | License |
+|---|---|---|
+| playwright / @playwright/test | ^1.62.1 | Apache-2.0 |
+| ts-morph | ^27.0.0 | MIT |
+| node-html-parser | ^9.0.1 | MIT |
+| iconv-lite | ^0.7.2 | MIT |
+
+### Shells
+
+| Tool | Use |
+|---|---|
+| Git Bash (Windows) | Runs the shells in `Shells/windows/` and `BackendTest/` |
+| sqlite3 | Builds and queries the SQLite DB |
 
 ---
 
@@ -131,190 +334,364 @@ documented under `Docs/`.
 
 [MIT](./LICENSE)
 
+Some files contain material derived from third-party open source software (Apache Commons Lang).
+Those portions remain under their original licenses. See [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
+
 ---
 
 ## Security
 
-Please refer to [SECURITY.md](./SECURITY.md) for details regarding the licenses of dependency libraries and known issues.
+For dependency license details and known issues,
+see [SECURITY.md](./SECURITY.md).
 
 ---
 
-# ast-tools(日本語)
+## Related Repositories
 
-## これは何か
-
-決定論的な入力領域モデル（AST解析 + SQLite）を前段に置き、LLMの役割を「確定済み情報の意味的接続」だけに限定した、テスト設計パイプラインの実装記録です。  
-
-当初は、テストデータやテストコードの実装を楽にするためのツールとして、AST解析のみを実装していました。  
-開発を進める中で、AST解析の出力にSQLやプログラムによる加工を加えることで、AIがテストケースやテストコードをより効率的かつ精度高く生成できることに気づき、その気づきをもとに前バージョンから設計を刷新しています。  
-
-ソースコードから抽出した構文情報とテスト観点カタログをSQLiteで組み合わせ、テストケースの集合を決定論的に確定させたうえで、そのケースをLLMがJavaのテストコードへ変換します。  
-LLMは「何をテストすべきか」を決めず、すでに確定した仕様を実行可能なコードへ翻訳する役割に限定されます。  
-
----
-
-## 実測値
-
-- テスト仕様書の生成: 13,583件
-  （アーキテクチャの異なる2本の独立した生成物で、CaseNo単位で完全一致）
-- ミューテーションテスト（PIT）による外部検証:
-  - 純粋関数クラス: Test Strength 100%
-  - 薄い委譲層クラス: Test Strength 89%
-  - 実ロジックを持つクラス: Test Strength 49%
-- Apache Commons Lang3（Defects4J対象プロジェクト）への初適用:
-  68,607ケースを生成
-- 生成テストコードの実プロジェクトへの初回投入時のコンパイルエラー:
-  約63万行に対して3件（原因は1種類に収束）
-- 生成テストコードの実プロジェクトへの初回投入時のコンパイルエラー:
-  約63万行に対して3件（原因は1種類に収束）
-
-これらの数値の元データ——ChatGPTとClaude、同一インプット・同一プロンプトで
-独立生成した2種類のJUnitテストスイート、生成インプット一式
-（AST出力・テスト仕様書・テストデータ）、PITによるミューテーションテストの
-レポート——は [`Docs/98_results_sample/`](./Docs/98_results_sample/) 配下に
-実物として置いてあります。
+| Repository | Description |
+|---|---|
+| [mirror-framework](https://github.com/earthHa23Queen/mirror-framework) | Test scenario generation using domain definition and boolean operations |
+| [playwright-framework-guide](https://github.com/earthHa23Queen/playwright-framework-guide) | Playwright E2E test automation design guide |
+| [spreadsheet-like-db-editor](https://github.com/earthHa23Queen/spreadsheet-like-db-editor) | Sample application analyzed by the standalone parsers |
 
 ---
 
 ---
 
-## 検証状況（2026年8月時点）
+# ast-tools v3（日本語）
 
-**検証済み**  
-- 対象言語: Java（Gradle / Maven, Spring Boot）
-- 実行実績: 自作プロジェクトで約1,200ケースを実プロジェクト上で実行
-- 外部指標: PIT（ミューテーションテスト）を3クラスに適用し測定
-
-**未検証**  
-- OSS一般での大規模な実証（Apache Commons Lang3は生成のみ確認、実行は未了）
-- Java以外の対象言語でのend-to-end実行
-
-**既知の限界**  
-- 構造化データ（Collection / Map / DTOの中身）に対する検証の弱さ
-- 依存先（コラボレータ）の応答パターンを網羅する軸を持たない
-- ドキュメントと実装の乖離は検出できるが、
-  その乖離が「意図的な設計判断」か「見落とし」かの最終判定は、
-  本ツールの扱う問題の範囲外
-
-このプロジェクトは完成したツールではなく、進行中の個人研究の実装記録として公開しています。
+テスト対象のソースコードを AI に渡さずに、テスト仕様書とテストコードを AI に生成させるツール群です。
+AI が判断に使う材料は、AST・Cleaner・SQLite の決定論の仕組みで作ります。
 
 ---
 
-## 全体アーキテクチャ
+## 概要
+
+AI はソースを読む代わりに、SQLite が確定した候補の中から選び、判断した結果を決まった書式で出力します。
+AI の出力の検査は、AI ではなく SQLite と決定論のプログラムが行います。
+
+### 全体の流れ（Java）
 
 ```text
-ソースコード
-    │
-    ▼
-AST解析（java_ast / typescript_ast ...）
-    │  構文情報を CSV として抽出
-    ▼
-Cleaner（java_ast_cleaner ...）
-    │  複合型・DTOをフラットな観測単位へ分解
-    ▼
-SQLite（テスト観点カタログとの直積・剪定）
-    │  ケース集合を決定論的に確定
-    ▼
-LLMによるコード生成
-    │  確定済みケースをJavaのテストコードへ変換
-    ▼
-Runtime（java_test_library）
-    │  実行時にテストデータを生成・注入
-    ▼
-Evidence
-    使用された値と実行結果を記録し、再現可能な形で保持
+ソースコード（Java）
+ → java_ast（AST の CSV 3つ）
+ → java_ast_cleaner（Cleaner の CSV 5つ）
+ → SQLite（X/Y/Z の候補・観測対象の候補の確定）
+ → テスト仕様書の生成（AI）
+ → SQLite（取り込み・ng ビューでの検証・判定の機械的な確定）
+ → テストデータ指示（SQLite）
+ → JUnit の生成とオラクルの点検（AI）
+ → junit-common-library（実行時に値を作る・Evidence・Replay・StrictMocks）
+ → PIT
 ```
 
-各層は独立しており、上流の出力形式が変わらない限り、下流を差し替えても動作します。
+### 層ごとの役割
+
+| 層 | 役割 | 主なもの |
+|---|---|---|
+| AST | Java のソースから、メソッド単位の構造（クラス・メソッド・引数・フィールド・型・注釈・Javadoc・制御構造）を取り出す | `Java/java_ast` |
+| Cleaner | AST の CSV を、言語に依存しない5つの表にする。型を `convModel` に、注釈を境界値などのスロットに対応づける | `Java/java_ast_cleaner`、`lang_data_models.csv`、`annotation_config.json` |
+| SQLite | 言語を知らない。ビューで、候補の確定・判定の確定・AI の出力の検証を行う | `SQLite/`（ビュー・表・マスタ） |
+| AI（仕様書） | SQL が示した候補の中から X/Y/Z を選び、ケースごとにオラクルの観点を判断して、テスト仕様書を書く | `Docs/20_Prompt/prompt_test_spec_generation.md` |
+| AI（コード） | SQL で確定しなかったオラクルを点検して直し、JUnit コードを生成する | `Docs/20_Prompt/BackendTest_JUnit_Generation.md` ほか |
+| ランタイム | テストデータの値を実行時に作り、記録・再現する。依存先のモックを作る | `Java/java_test_library`（junit-common-library） |
+| 外部の指標 | 変異テストで、テストの検出力を測る | PIT（`pitest-maven`） |
+
+中心にある考え方は「**鏡の原理**」です。入力項目ごとに、入力のドメインを3つの軸（X / Y / Z）で有限に定義し、テストの観点を SQL で算出できるようにします（`Docs/10_DataMaster/mirror_principle_spec.md`）。
 
 ---
 
-## ディレクトリ構成
+## v3 の結果（2026-10-06 に測定）
 
-```bash
+Apache Commons Lang に対して、このツール群が生成したテストだけを使い、PIT で変異テストを行った結果です。
+
+| 項目 | 内容 |
+|---|---|
+| 対象 | Apache Commons Lang 3.21.0-SNAPSHOT。204クラス、変異 14,326件 |
+| テスト | 生成したテストクラス 3,459（75,397ケース）。Commons Lang の、人が書いたテストは使っていない |
+| AI に渡したもの | ソースコードのメソッドの本文は渡していない。AST が取り出した構造（シグネチャ・注釈・Javadoc・制御構造の条件式）だけ |
+| PIT | pitest-maven 1.30.0、既定の変異11種類。変異の無い実行で失敗したテストは除いた（`skipFailingTests`） |
+
+| 指標 | 定義 | 値 |
+|---|---|---|
+| Test Strength | 検出した変異 ÷ テストが届いた変異 | **58.6%**（KILLED だけでは 54.8%） |
+| Mutation Score | 検出した変異 ÷ すべての変異 | **38.7%** |
+| 行カバレッジ | 変異を作ったクラスの行のうち、テストが通った行 | **65.5%**（11,075 / 16,902） |
+
+- 「検出」は PIT の数え方による：KILLED 5,169 ＋ TIMED_OUT 174 ＋ MEMORY_ERROR 194 ＝ 5,537。NO_COVERAGE は 4,885。
+- KILLED のおよそ4分の3は、変異の無い実行で通ったテストが最初に検出した。残りは、変異の無い実行では保留（期待の根拠が無いためのスキップ）になるテストが最初に検出した。このテストは保留の前に対象を呼ぶので、変異で例外が起きると検出になる。
+- 4,363件の対象のうち898件には、テストのケースが無い。このうち 867件は、引数の型がすべて決まらなかったため、値を推測せずに外す決まりどおりに外している。この898件の対象の変異は NO_COVERAGE に含まれる。
+- 参考：Commons Lang の人が書いたテストは、公開研究で Mutation Score 86%・カバレッジ 95% と報告されている（[Veloso & Hora, 2022](https://arxiv.org/abs/2203.12085)）。プロジェクトが公開している JaCoCo のレポートでは、行カバレッジは約97%（[Commons Lang JaCoCo report](https://commons.apache.org/proper/commons-lang/jacoco/index.html)）。版と設定が今回と異なるため、直接の比較ではなく参考の値。差の主な原因は、生成したテストが届く範囲にある。
+- 詳しい分析：`Docs/V3_PIT結果の分析.md`
+- 元データ（入力・出力・測定の結果。PIT は `mutations.xml`・`mutations.csv`）：`Docs/98_results_sample/20261005/`。Apache Commons Lang に由来する部分は Apache License 2.0 に従う（[THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)）。
+- AI の使い方（製品・プラン・プロンプト）：同じフォルダの `AI利用メモ.md`。
+- 以前の結果（2026年8月、作者の自作アプリ [spreadsheet-like-db-editor](https://github.com/earthHa23Queen/spreadsheet-like-db-editor) が対象）：`Docs/98_results_sample/20260814/`。同じ入力から ChatGPT と Claude で生成した JUnit と、3クラス（`TableNameValidator`・`ConnectionUseCase`・`ImportUseCase`）の PIT の結果。AI の使い方は、同じフォルダの `AI利用メモ.md`。
+
+---
+
+## 対応言語・ツール
+
+### テスト生成の流れ
+
+| 言語 | AST | Cleaner | ランタイム | 状態 |
+|---|---|---|---|---|
+| Java | `java_ast` | `java_ast_cleaner` | `java_test_library` | ✅ 実装済み（v3） |
+| TypeScript | `typescript_ast` | 🔲 | 🔲 | AST のみ |
+
+### 単独の解析器（テスト生成の流れの外）
+
+| ツール | 抽出内容 | 状態 |
+|---|---|---|
+| `React/react_transition` | 画面遷移パス（React Router v6） | ✅ 実装済み（ts-morph） |
+| `React/react_ui_element` | 画面単位の UI 要素（MUI 対応） | ✅ 実装済み（ts-morph） |
+| `Playwright/dom_playwright` | Playwright で画面の HTML を取得する | ✅ 実装済み |
+| `Playwright/dom_tree_ast` | 取得した HTML から DOM の木とスコープを取り出す | ✅ 実装済み |
+
+---
+
+## リポジトリの構成
+
+```
 ast-tools/
-├── Java/                     # Java向けパイプライン
-│   ├── java_ast/             # AST解析（JavaParser）
-│   ├── java_ast_cleaner/     # 型の正規化・複合型の分解
-│   ├── java_test_library/    # 実行時ランタイム（テストデータ生成・Evidence記録）
-│   └── results/              # 解析結果の出力先
-│
-├── Typescript/                # TypeScript / JavaScript向けパイプライン
-│   ├── typescript_ast/
-│   ├── typescript_ast_cleaner/
-│   └── typescript_test_library/
-│
-├── React/                     # React向け画面解析
-│   ├── react_transition/      # 画面遷移パス抽出
-│   └── react_ui_element/      # UI要素抽出
-│
-├── Playwright/                 # E2Eテスト設計支援
-│   ├── dom_tree_ast/          # DOM構造の静的解析
-│   └── dom_playwright/        # Playwright実行連携
-│
-├── SQLite/                     # 分析基盤（テーブル定義・ビュー・SQL群）
-│   ├── create/
-│   ├── select/
-│   ├── view/
-│   ├── dml_insert/
-│   ├── dml_update/
-│   ├── dml_delete/
-│   └── drop/
-│
-├── BackendTest/                # 言語別のテストコード生成プロンプト
-│   └── config/                 # 言語ごとのプロンプトテンプレート
-│
-├── Shells/                      # 実行用シェルスクリプト（Linux / Windows）
-│
-├── Docs/                        # 設計文書・仕様書
-│
-└── OldVersion/                  # 過去バージョン（設計判断の記録として保持）
+├── Java/                         # テスト生成の流れ（Java）
+│   ├── config.json               # ⚙️ AST・Cleaner・SQLite の設定
+│   ├── java_ast/                 # AST（CSV 3つ）
+│   ├── java_ast_cleaner/         # Cleaner（CSV 5つ）
+│   └── java_test_library/        # ランタイム（junit-common-library）
+├── SQLite/                       # create / dml_insert / dml_delete / drop / select / view
+├── Shells/windows/               # DB の構築・取り込み・出力のシェル（Git Bash）
+├── BackendTest/                  # テストコード生成の入力アーカイブ
+├── Docs/                         # 設計書・マスタ（カタログ）・プロンプト
+├── Typescript/                   # typescript_ast（AST のみ）
+├── React/                        # react_transition / react_ui_element
+├── Playwright/                   # dom_playwright / dom_tree_ast
+└── OldVersion/                   # v1（java_ast_v1 / tsjs_ast_v1）
 ```
 
 ---
 
-## クイックスタート
+## 使い方（Java のテスト生成）
 
-最も依存の少ないケース（引数を持たない単純なメソッド）を対象に、パイプラインの一部を実際に動かす手順です。
-全工程の実行には別途SQLiteのセットアップが必要ですが、ここでは「AST解析からCSV出力まで」を最短で確認します。
+**前提：** Java 17 以上、Maven 3.8 以上、Git Bash（Windows）、sqlite3
 
-### 1. Java AST解析を実行する
+シェルは、起動すると対象の言語を尋ねます。Java を選びます。
 
-```bash
-cd Java/java_ast
-# config.json に解析対象のプロジェクトパスを設定する
-mvn compile exec:java
-```
+> **注意：** シェルの言語の選択（`resetAll.sh` が実行する `importCleaner.sh`・`setConfig.sh` で使う `Shells/windows/selectLanguage.sh` と、`BackendTest/packageTestCodeInput.sh` の選択）には、
+> Java のほかに TypeScript・C#・Go・PHP・Python・Ruby・Playwright・React・Angular・Vue も並んでいます。
+> これらは今後の対応のための選択肢で、v3 では使えません。
+> 選んでも、そのための Cleaner・設定ファイル・フォルダがこのリポジトリに無いため、動きません。
 
-`Java/results/` 配下に、メソッド・フィールド・ソースファイル単位のCSVが出力されます。
+1. **設定** — `Java/config.json` を書きます。
 
-### 2. 出力を確認する
+   ```json
+   {
+     "language": "java",
+     "qualityLevel": 9,
+     "dtoExpandDepth": 3,
+     "outputDir": "./results",
+     "targetAppDir": "対象アプリのソースのパス",
+     "targetAppName": "対象アプリの名前",
+     "langDataModelsCsv": "../Docs/10_DataMaster/lang_data_models.csv",
+     "annotationConfigJson": "./java_ast_cleaner/annotation_config.json"
+   }
+   ```
 
-```bash
-head -5 Java/results/ast_method_level.csv
-```
+   任意の項目：`caseNoPrefix`（CaseNo のシステムID）、`fileVolumeMin` / `fileVolumeMax`、`projectInfoFiles`（AI に渡すプロジェクト情報のファイル。README など。絶対パスの配列）。
 
-対象クラスのメソッド一覧が、シグネチャ・戻り値型・引数情報とともに1行1件で確認できます。
+2. **AST**
 
-### 3. テストランタイムの単体動作を確認する
+   ```bash
+   cd Java/java_ast
+   mvn clean package
+   java -jar target/java-ast-v2-2.0.0-with-dependencies.jar
+   ```
 
-```bash
-cd Java/java_test_library
-mvn clean install
-```
+   引数を省くと、`../config.json`（`Java/config.json`）を読みます。
 
-ランタイム自身の単体テストが実行され、テストデータ生成とEvidence記録の基本動作が確認できます。
+3. **Cleaner**
+
+   ```bash
+   cd Java/java_ast_cleaner
+   mvn clean package
+   java -jar target/java-ast-cleaner-1.0.0-with-dependencies.jar ../config.json
+   ```
+
+4. **DB の構築** — `Shells/windows/resetAll.sh`（表・インデックス・ビューを作り、マスタ・Cleaner の CSV・設定を取り込みます）。
+
+5. **テスト仕様書の生成の入力** — `Shells/windows/packageTestSpecInput.sh` が `SQLite/results/test_spec_generation_input.tar.gz` を作ります。これを AI に渡し、`test_spec.csv` を作ります。
+
+6. **取り込みと検証** — `test_spec.csv` を `SQLite/results/` に置き、`Shells/windows/importTestSpec.sh` を実行します（最後に `refreshValidation.sh` も実行します）。続けて `exportTestSpec.sh` と `exportDataInstruction.sh` を実行します。
+
+7. **テストコードの生成の入力** — `BackendTest/packageTestCodeInput.sh` が `BackendTest/results/testcode_generation_input.tar.gz` を作ります。これを AI に渡し、JUnit のコードを作ります。
+
+8. **実行** — 対象のプロジェクトで、`junit-common-library` を使って生成したテストを実行し、PIT（`pitest-maven`）で測ります。
+
+手順5と6の間で、`exportAiInput.sh`・`packageTestSpecInput.sh` を実行し直してはいけません。AI が見た候補と、検証に使う候補がずれるためです。
+
+各ツール・CSV・ビューの詳細は `Docs/`（`Docs/04_ToolDesign/`・`Docs/03_DatabaseDesign/`）にあります。
 
 ---
 
-これより先（SQLiteによるケース確定、LLMへのプロンプト生成、生成コードの実プロジェクトへの投入）は `Docs/` 配下の設計文書を参照してください。
+## 使い方（単独の解析器）
+
+**前提：** Node.js 18 以上
+
+### TypeScript の AST
+
+```bash
+cd Typescript/typescript_ast && npm install
+# config.ts を編集して TARGET_APP_DIR を設定
+npx ts-node main.ts
+```
+
+CSV を3つ（`ast_source_file_level.csv`・`ast_method_level.csv`・`ast_field_level.csv`）出力します。
+
+### 画面遷移パーサー（React）
+
+```bash
+cd React/react_transition && npm install
+# React/config.ts を編集して TARGET_APP_DIR を設定
+npx ts-node main.ts
+```
+
+#### 出力ファイル
+
+| ファイル | 内容 |
+|---|---|
+| `adjacency_table.csv` | 全画面遷移エッジ（遷移元・遷移先パス、コンポーネント名、遷移種別） |
+| `path_forward.csv` | 起点からの全順行パス（コスト・テスト工程区分付き） |
+| `path_reverse.csv` | 起点への全逆行パス（コスト・テスト工程区分付き） |
+| `path_summary.json` | maxCost・工程区分ごとのパス数・未解決パスのサマリー |
+
+### UI 要素パーサー（React）
+
+```bash
+cd React/react_ui_element && npm install
+# React/config.ts を編集して TARGET_APP_DIR・TARGET_DIR_PATTERNS を設定
+npx ts-node main.ts
+```
+
+MUI などのコンポーネントライブラリは、`React/config.ts` の `CUSTOM_COMPONENT_MAP` に対応を足します。
+
+#### 出力ファイル
+
+| ファイル | 内容 |
+|---|---|
+| `ui_elements.json` | 全画面の UI 要素構造データ（AI 入力形式） |
+| `ui_elements.csv` | 全要素のフラット形式（50以上の属性列） |
+| `ui_elements.md` | スコープグループ単位で整形した Markdown 概要 |
+
+#### 主な抽出属性
+
+| グループ | 属性 | 用途 |
+|---|---|---|
+| 識別 | id・name・className・data-testid・type・role | ロケーター特定 |
+| ラベル | labelText・placeholder・aria-label | テスト仕様書の項目名 |
+| 入力制約 | maxLength・minLength・max・min・step・pattern | 境界値テスト設計 |
+| 遷移 | href・target・formAction | react_transition との照合 |
+| 状態 | isRequired・isDisabled・isReadonly・isHidden | 操作対象外の識別 |
+| アクセシビリティ | aria-expanded・aria-controls・aria-haspopup | アコーディオン・モーダル識別 |
+| スコープ | parentScopeTag・siblingCount・scopeGroupId | Page Object の Static Root 特定 |
+| Playwright 連携 | interactionType・mirrorAxisX・playwrightMethodPrefix | メソッド名の導出 |
+
+### DOM（Playwright）
+
+```bash
+cd Playwright/dom_playwright && npm install
+npm run dom:get          # 画面の HTML を取得
+
+cd ../dom_tree_ast && npm install
+npx ts-node main.ts      # dom_tree_raw.csv・scope_resolved.csv
+```
+
+---
+
+## アーキテクチャ上の位置づけ
+
+```
+対象アプリケーションのソースコード
+    ↓
+    ├── java_ast → java_ast_cleaner → SQLite → AI   → テスト仕様書・単体テストのコード
+    ├── react_transition                             → 画面遷移パステーブル（CSV）
+    └── react_ui_element / dom_tree_ast              → 画面 UI 要素データ（JSON / CSV）
+    ↓
+mirror-framework
+    → boolean演算・ドメイン定義によるテストシナリオ算出
+    ↓
+playwright-framework-guide
+    → Playwright E2Eテストとして実装
+```
+
+---
+
+## 依存ライブラリ
+
+### java_ast / java_ast_cleaner
+
+| パッケージ | バージョン | ライセンス |
+|---|---|---|
+| javaparser-core | 3.26.1 | Apache-2.0 / LGPL-3.0 |
+| jackson-databind | 2.17.1 | Apache-2.0 |
+
+### java_test_library（junit-common-library）
+
+| パッケージ | バージョン | ライセンス |
+|---|---|---|
+| junit-jupiter | 5.10.2 | EPL-2.0 |
+| mockito-core | 5.23.0 | MIT |
+
+### typescript_ast
+
+| パッケージ | バージョン | ライセンス |
+|---|---|---|
+| ts-morph | ^18.0.0 | MIT |
+| iconv-lite | ^0.7.2 | MIT |
+
+### react_transition / react_ui_element
+
+| パッケージ | バージョン | ライセンス |
+|---|---|---|
+| ts-morph | ^18.0.0 | MIT |
+| typescript | ^5.5.0 | Apache-2.0 |
+| ts-node | ^10.9.1 | MIT |
+
+### dom_playwright / dom_tree_ast
+
+| パッケージ | バージョン | ライセンス |
+|---|---|---|
+| playwright / @playwright/test | ^1.62.1 | Apache-2.0 |
+| ts-morph | ^27.0.0 | MIT |
+| node-html-parser | ^9.0.1 | MIT |
+| iconv-lite | ^0.7.2 | MIT |
+
+### シェル
+
+| ツール | 用途 |
+|---|---|
+| Git Bash（Windows） | `Shells/windows/` と `BackendTest/` のシェルを動かす |
+| sqlite3 | SQLite の DB の構築と問い合わせ |
+
+---
 
 ## ライセンス
 
 [MIT](./LICENSE)
+
+一部のファイルには、ほかの著者のオープンソースソフトウェア（Apache Commons Lang）に由来する内容が含まれます。
+その部分は元のライセンスに従います。詳しくは [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) を参照してください。
 
 ---
 
 ## セキュリティ
 
 依存ライブラリのライセンス詳細・既知の問題については [SECURITY.md](./SECURITY.md) を参照してください。
+
+---
+
+## 関連リポジトリ
+
+| リポジトリ | 概要 |
+|---|---|
+| [mirror-framework](https://github.com/earthHa23Queen/mirror-framework) | ドメインとboolean演算によるテストシナリオ生成フレームワーク |
+| [playwright-framework-guide](https://github.com/earthHa23Queen/playwright-framework-guide) | Playwright E2Eテスト自動化システムの設計ガイド |
+| [spreadsheet-like-db-editor](https://github.com/earthHa23Queen/spreadsheet-like-db-editor) | 単独の解析器の解析対象にしたサンプルアプリ |

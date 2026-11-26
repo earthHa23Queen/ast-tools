@@ -5,13 +5,20 @@ import com.ast_tool.junit.common.container.ContainerSizeResolver;
 import com.ast_tool.junit.common.container.JavaReferenceTypeResolver;
 import com.ast_tool.junit.common.converter.RuntimeValueConverter;
 import com.ast_tool.junit.common.evidence.TestDataEvidenceRecorder;
+import com.ast_tool.junit.common.file.FileConverter;
+import com.ast_tool.junit.common.file.FilePlan;
+import com.ast_tool.junit.common.file.FileValueGenerator;
+import com.ast_tool.junit.common.file.SafetyValve;
 import com.ast_tool.junit.common.generator.MirrorValueResolver;
+import com.ast_tool.junit.common.model.FileBlockedException;
 import com.ast_tool.junit.common.model.GeneratedValue;
 import com.ast_tool.junit.common.model.TestDataEvidence;
 import com.ast_tool.junit.common.model.TestDataEvidenceKey;
 import com.ast_tool.junit.common.model.TestDataInstruction;
 import com.ast_tool.junit.common.model.TestDataKey;
 import com.ast_tool.junit.common.model.TestDataMode;
+import com.ast_tool.junit.common.model.UnrepresentableReason;
+import com.ast_tool.junit.common.model.UnrepresentableValueException;
 import com.ast_tool.junit.common.model.ValueState;
 import com.ast_tool.junit.common.reader.TestDataCsvReader;
 import com.ast_tool.junit.common.reader.TestDataReplayReader;
@@ -20,12 +27,29 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+/**
+ * Converts test_data_instruction.csv rows into Java values, records Evidence and supports Replay.
+ *
+ * <p>Generation is split into two steps:
+ * <ol>
+ *   <li>build: create the raw value (and the child structure of containers) from the Mirror IDs
+ *       or from Evidence (REPLAY). Element indexes are assigned here, once per CaseNo + dataId.</li>
+ *   <li>materialize: convert the raw value into the requested Java type.</li>
+ * </ol>
+ * A second request for the same CaseNo + dataId reuses the raw value of the first request
+ * (no new element indexes, no new Evidence rows) and returns a newly created Java object.
+ *
+ * <p>Values that cannot be created or passed as the requested type are returned as
+ * {@link TestValue.State#UNREPRESENTABLE}. Unknown Mirror IDs, missing instructions and
+ * missing Replay data are defects of the runtime or the instruction and are thrown.
+ */
 public final class TestDataRuntime implements AutoCloseable {
 
     private final TestDataMode mode;
@@ -37,12 +61,19 @@ public final class TestDataRuntime implements AutoCloseable {
     private final ContainerSizeResolver containerSizes;
     private final ContainerFactory containerFactory;
     private final JavaReferenceTypeResolver javaTypes;
+    private final FileValueGenerator fileGenerator;
+    private final FileConverter fileConverter;
+    private final Path fileDir;
+    private final java.util.concurrent.atomic.AtomicInteger fileCounter = new java.util.concurrent.atomic.AtomicInteger();
 
     /**
      * Occurrence index is scoped by CaseNo + dataId.
      * Root/scalar direct getValue rows use -1; repeated child instances use 0..N.
      */
-    private final Map<TestDataKey, Integer> occurrenceCounters = new LinkedHashMap<>();
+    private final Map<TestDataKey, Integer> occurrenceCounters = new HashMap<>();
+
+    /** Raw values already built, per requested root CaseNo + dataId. */
+    private final Map<TestDataKey, RawNode> built = new HashMap<>();
 
     private TestDataRuntime(Builder builder) {
         this.mode = Objects.requireNonNull(builder.mode, "mode");
@@ -62,6 +93,16 @@ public final class TestDataRuntime implements AutoCloseable {
         this.containerSizes = new ContainerSizeResolver();
         this.containerFactory = new ContainerFactory();
         this.javaTypes = new JavaReferenceTypeResolver();
+        SafetyValve valve = builder.safetyValve == null
+                ? SafetyValve.fromSystemProperties()
+                : builder.safetyValve;
+        this.fileGenerator = new FileValueGenerator(valve);
+        this.fileConverter = new FileConverter();
+        this.fileDir = builder.fileDir != null
+                ? builder.fileDir
+                : (builder.evidenceOutputCsv != null
+                        ? builder.evidenceOutputCsv.toAbsolutePath().getParent().resolve("generated-files")
+                        : Path.of(System.getProperty("java.io.tmpdir"), "mirror-generated-files"));
     }
 
     public static Builder builder() {
@@ -84,20 +125,91 @@ public final class TestDataRuntime implements AutoCloseable {
         if (replay != null && !replay.isBlank()) {
             builder.replayInputCsv(Path.of(replay));
         }
+        String fileDir = System.getProperty("testDataFileDir");
+        if (fileDir != null && !fileDir.isBlank()) {
+            builder.fileDir(Path.of(fileDir));
+        }
+        builder.safetyValve(SafetyValve.fromSystemProperties());
 
         return builder.build();
     }
 
-    public <T> T getValue(String caseNo, String dataId, Class<T> type) {
+    /**
+     * Returns the value for CaseNo + dataId as the requested Java type, together with its state.
+     * When the state is UNREPRESENTABLE, the test code decides what to do (for example, skip the test).
+     */
+    public synchronized <T> TestValue<T> getValue(String caseNo, String dataId, Class<T> type) {
+        Objects.requireNonNull(type, "type");
         TestDataInstruction instruction = requireInstruction(caseNo, dataId);
 
-        if (isContainer(instruction)) {
-            Object generated = resolveContainer(instruction, -1);
-            return containerFactory.cast(generated, type);
+        RawNode root = built.get(instruction.key());
+        boolean first = root == null;
+        if (first) {
+            root = build(instruction, -1);
+            built.put(instruction.key(), root);
+        } else if (root.sizeOnly) {
+            throw new IllegalStateException(
+                    "getValue cannot be used after getContainerSize (the elements were not built): "
+                            + instruction.key()
+            );
         }
 
-        GeneratedValue generated = resolveScalar(instruction, -1, false, 0);
-        return converter.convert(generated, type);
+        TestValue<T> result = materializeRoot(root, type);
+
+        if (first && recorder != null) {
+            record(root);
+        }
+        return result;
+    }
+
+    /**
+     * Returns only the number of elements of a container (COLLECTION / SET / MAP) for CaseNo + dataId.
+     * The child instructions ({@code []}, {@code {key}}, {@code {value}}) are not read, so this can be used
+     * for containers whose elements the generated test code creates itself.
+     *
+     * <ul>
+     *   <li>VALUE: the number of elements (1 or more)</li>
+     *   <li>EMPTY: 0</li>
+     *   <li>NULL: the container itself is null (the value is null)</li>
+     *   <li>UNREPRESENTABLE: the size cannot be decided (for example, an undefined boundary)</li>
+     * </ul>
+     * The size follows the same rules as {@link #getValue(String, String, Class)}. Evidence records the
+     * container row only. When getValue was already called for the same key, its size is returned;
+     * calling getValue after this method fails, because the elements were not built.
+     */
+    public synchronized TestValue<Integer> getContainerSize(String caseNo, String dataId) {
+        TestDataInstruction instruction = requireInstruction(caseNo, dataId);
+        if (!isContainer(instruction)) {
+            throw new IllegalStateException(
+                    "getContainerSize requires COLLECTION / SET / MAP: " + instruction.key()
+            );
+        }
+
+        RawNode root = built.get(instruction.key());
+        boolean first = root == null;
+        if (first) {
+            root = buildContainer(instruction, -1, false);
+            root.sizeOnly = true;
+            built.put(instruction.key(), root);
+            if (recorder != null) {
+                record(root);
+            }
+        }
+
+        if (root.reason != null) {
+            return TestValue.unrepresentable(root.reason, root.detail);
+        }
+        if (root.conversionFailure != null) {
+            return TestValue.unrepresentable(root.conversionFailure.reason(), root.conversionFailure.detail());
+        }
+        return switch (root.state) {
+            case NULL, NO_VALUE -> TestValue.usable(TestValue.State.NULL, null);
+            case EMPTY -> TestValue.usable(TestValue.State.EMPTY, 0);
+            case VALUE -> TestValue.usable(TestValue.State.VALUE, root.actualLength);
+            case UNREPRESENTABLE, BLOCKED -> throw new IllegalStateException(
+                    "Container size has no reason for " + root.state + ": " + instruction.key()
+            );
+        };
     }
 
     public TestDataInstruction getInstruction(String caseNo, String dataId) {
@@ -108,63 +220,146 @@ public final class TestDataRuntime implements AutoCloseable {
         return mode;
     }
 
-    private Object resolveContainer(TestDataInstruction instruction, int elementIndex) {
-        ContainerState state = resolveContainerState(instruction, elementIndex);
+    // ------------------------------------------------------------------
+    // build: raw values
+    // ------------------------------------------------------------------
 
-        if (state.state == ValueState.NULL) {
-            recordContainer(instruction, elementIndex, ValueState.NULL, -1);
-            return null;
+    private RawNode build(TestDataInstruction instruction, int elementIndex) {
+        if (isFile(instruction)) {
+            return buildFile(instruction, elementIndex);
         }
-        if (state.size == 0) {
-            Object empty = createEmptyContainer(instruction);
-            recordContainer(instruction, elementIndex, ValueState.EMPTY, 0);
-            return empty;
+        if (isContainer(instruction)) {
+            return buildContainer(instruction, elementIndex, true);
         }
-
-        Object result;
-        String conv = instruction.convModel().toUpperCase();
-        if ("MAP".equals(conv)) {
-            result = resolveMap(instruction, state.size);
-        } else if ("COLLECTION".equals(conv) || "ARRAY".equals(conv)) {
-            result = resolveSequence(instruction, state.size);
-        } else {
-            throw new IllegalStateException("Unsupported container convModel: " + instruction.convModel());
-        }
-
-        recordContainer(instruction, elementIndex, ValueState.VALUE, state.size);
-        return result;
+        return buildScalar(instruction, elementIndex, false, 0);
     }
 
-    private Object resolveSequence(TestDataInstruction root, int size) {
-        TestDataInstruction child = requireInstruction(root.caseNo(), root.dataId() + "[]");
-        List<Object> values = new ArrayList<>(size);
-        boolean uniqueRequired = "ARRAY".equalsIgnoreCase(root.convModel())
-                || isSetReference(root.referenceType());
+    private RawNode buildFile(TestDataInstruction instruction, int elementIndex) {
+        RawNode node = new RawNode(instruction, elementIndex, false);
+        node.file = true;
 
+        if (mode == TestDataMode.REPLAY) {
+            TestDataEvidence evidence = requireReplay(instruction, elementIndex);
+            switch (evidence.valueState()) {
+                case NULL -> node.state = ValueState.NULL;
+                case BLOCKED -> {
+                    node.state = ValueState.BLOCKED;
+                    node.detail = stripReason(evidence.reason());
+                }
+                case UNREPRESENTABLE -> node.markUnrepresentable(reasonOf(evidence));
+                case VALUE -> {
+                    node.state = ValueState.VALUE;
+                    node.writtenPath = evidence.actualValue();
+                    node.actualLength = evidence.actualLength();
+                }
+                case EMPTY, NO_VALUE -> throw new IllegalStateException(
+                        "File replay cannot use " + evidence.valueState() + ": " + evidence.key()
+                );
+            }
+            return node;
+        }
+
+        if (fileGenerator.isNull(instruction)) {
+            node.state = ValueState.NULL;
+            return node;
+        }
+        try {
+            node.filePlan = fileGenerator.plan(instruction);
+            node.state = ValueState.VALUE;
+            node.actualLength = node.filePlan.content().length;
+        } catch (FileBlockedException e) {
+            node.state = ValueState.BLOCKED;
+            node.detail = e.getMessage();
+        } catch (UnrepresentableValueException e) {
+            node.markUnrepresentable(e);
+        }
+        return node;
+    }
+
+    private RawNode buildContainer(TestDataInstruction instruction, int elementIndex, boolean withChildren) {
+        RawNode node = new RawNode(instruction, elementIndex, true);
+
+        if (mode == TestDataMode.REPLAY) {
+            TestDataEvidence evidence = requireReplay(instruction, elementIndex);
+            switch (evidence.valueState()) {
+                case NULL -> {
+                    node.state = ValueState.NULL;
+                    node.actualLength = -1;
+                    return node;
+                }
+                case EMPTY -> {
+                    node.state = ValueState.EMPTY;
+                    node.actualLength = 0;
+                    return node;
+                }
+                case UNREPRESENTABLE -> {
+                    node.markUnrepresentable(reasonOf(evidence));
+                    return node;
+                }
+                case NO_VALUE -> throw new IllegalStateException(
+                        "Container replay cannot use NO_VALUE: " + evidence.key()
+                );
+                case VALUE -> {
+                    if (evidence.actualLength() < 0) {
+                        throw new IllegalStateException(
+                                "Replay container VALUE requires actualLength >= 0: " + evidence.key()
+                        );
+                    }
+                    node.state = ValueState.VALUE;
+                    node.actualLength = evidence.actualLength();
+                }
+            }
+        } else {
+            int size;
+            try {
+                size = containerSizes.resolve(instruction);
+            } catch (UnrepresentableValueException e) {
+                node.markUnrepresentable(e);
+                return node;
+            }
+            if (size == -1) {
+                node.state = ValueState.NULL;
+                node.actualLength = -1;
+                return node;
+            }
+            node.state = size == 0 ? ValueState.EMPTY : ValueState.VALUE;
+            node.actualLength = size;
+            if (size == 0) {
+                return node;
+            }
+        }
+
+        if (withChildren) {
+            buildChildren(node);
+        }
+        return node;
+    }
+
+    private void buildChildren(RawNode node) {
+        TestDataInstruction root = node.instruction;
+        int size = node.actualLength;
+
+        if ("MAP".equalsIgnoreCase(root.convModel())) {
+            TestDataInstruction keyInstruction = requireInstruction(root.caseNo(), root.dataId() + "{key}");
+            TestDataInstruction valueInstruction = requireInstruction(root.caseNo(), root.dataId() + "{value}");
+            for (int i = 0; i < size; i++) {
+                int keyIndex = nextOccurrence(keyInstruction.key());
+                int valueIndex = nextOccurrence(valueInstruction.key());
+                node.keys.add(buildChild(keyInstruction, keyIndex, true, i));
+                node.values.add(buildChild(valueInstruction, valueIndex, false, i));
+            }
+            return;
+        }
+
+        TestDataInstruction child = requireInstruction(root.caseNo(), root.dataId() + "[]");
+        boolean uniqueRequired = "SET".equalsIgnoreCase(root.convModel());
         for (int i = 0; i < size; i++) {
             int childIndex = nextOccurrence(child.key());
-            Object value = resolveChild(child, childIndex, uniqueRequired, i);
-            values.add(value);
+            node.children.add(buildChild(child, childIndex, uniqueRequired, i));
         }
-        return containerFactory.createCollection(root.convModel(), root.referenceType(), values);
     }
 
-    private Object resolveMap(TestDataInstruction root, int size) {
-        TestDataInstruction keyInstruction = requireInstruction(root.caseNo(), root.dataId() + "{key}");
-        TestDataInstruction valueInstruction = requireInstruction(root.caseNo(), root.dataId() + "{value}");
-
-        List<Object> keys = new ArrayList<>(size);
-        List<Object> values = new ArrayList<>(size);
-        for (int i = 0; i < size; i++) {
-            int keyIndex = nextOccurrence(keyInstruction.key());
-            int valueIndex = nextOccurrence(valueInstruction.key());
-            keys.add(resolveChild(keyInstruction, keyIndex, true, i));
-            values.add(resolveChild(valueInstruction, valueIndex, false, i));
-        }
-        return containerFactory.createMap(keys, values);
-    }
-
-    private Object resolveChild(
+    private RawNode buildChild(
             TestDataInstruction instruction,
             int elementIndex,
             boolean uniqueRequired,
@@ -176,80 +371,248 @@ public final class TestDataRuntime implements AutoCloseable {
                         "Unique container/object child generation is not supported: " + instruction.key()
                 );
             }
-            return resolveContainer(instruction, elementIndex);
+            return buildContainer(instruction, elementIndex, true);
         }
-
-        GeneratedValue generated = resolveScalar(
-                instruction,
-                elementIndex,
-                uniqueRequired,
-                siblingIndex
-        );
-        Class<?> type = javaTypes.resolveScalarClass(instruction.referenceType());
-        return converter.convert(generated, type);
+        return buildScalar(instruction, elementIndex, uniqueRequired, siblingIndex);
     }
 
-    private GeneratedValue resolveScalar(
+    private RawNode buildScalar(
             TestDataInstruction instruction,
             int elementIndex,
             boolean uniqueRequired,
             int siblingIndex
     ) {
-        GeneratedValue generated;
-        int actualLength;
+        RawNode node = new RawNode(instruction, elementIndex, false);
 
         if (mode == TestDataMode.REPLAY) {
             TestDataEvidence evidence = requireReplay(instruction, elementIndex);
-            generated = evidence.generatedValue();
-            actualLength = evidence.actualLength();
-        } else {
-            generated = resolver.resolve(instruction);
+            if (evidence.valueState() == ValueState.UNREPRESENTABLE) {
+                node.markUnrepresentable(reasonOf(evidence));
+                node.serialized = evidence.actualValue() == null ? "" : evidence.actualValue();
+                return node;
+            }
+            node.state = evidence.valueState();
+            node.serialized = evidence.actualValue() == null ? "" : evidence.actualValue();
+            node.actualLength = evidence.actualLength();
+            return node;
+        }
+
+        try {
+            GeneratedValue generated = resolver.resolve(instruction);
             if (uniqueRequired) {
                 generated = makeUnique(instruction, generated, siblingIndex);
             }
-            actualLength = generated.actualLength();
+            node.state = generated.state();
+            node.serialized = generated.serializedValue();
+            node.actualLength = generated.actualLength();
+        } catch (UnrepresentableValueException e) {
+            node.markUnrepresentable(e);
         }
-
-        if (recorder != null) {
-            recorder.record(instruction, elementIndex, generated, actualLength, mode);
-        }
-        return generated;
+        return node;
     }
 
-    private ContainerState resolveContainerState(TestDataInstruction instruction, int elementIndex) {
+    // ------------------------------------------------------------------
+    // materialize: Java values
+    // ------------------------------------------------------------------
+
+    private <T> TestValue<T> materializeRoot(RawNode root, Class<T> type) {
+        if (root.file) {
+            if (root.state == ValueState.NULL) {
+                return TestValue.usable(TestValue.State.NULL, null);
+            }
+            if (root.state == ValueState.BLOCKED) {
+                return TestValue.blocked(root.detail);
+            }
+            if (root.reason != null) {
+                return TestValue.unrepresentable(root.reason, root.detail);
+            }
+            try {
+                @SuppressWarnings("unchecked")
+                T typed = (T) materializeFile(root, type);
+                return TestValue.usable(TestValue.State.VALUE, typed);
+            } catch (UnrepresentableValueException e) {
+                return TestValue.unrepresentable(e.reason(), e.detail());
+            }
+        }
+        try {
+            Object value = root.container
+                    ? containerFactory.cast(materialize(root, Object.class), type)
+                    : materialize(root, type);
+            @SuppressWarnings("unchecked")
+            T typed = (T) value;
+            return TestValue.usable(stateOf(root), typed);
+        } catch (UnrepresentableValueException e) {
+            return TestValue.unrepresentable(e.reason(), e.detail());
+        }
+    }
+
+    private Object materializeFile(RawNode root, Class<?> type) {
+        byte[] bytes;
+        String logicalName;
+        String contentType;
+        Path path;
         if (mode == TestDataMode.REPLAY) {
-            TestDataEvidence evidence = requireReplay(instruction, elementIndex);
-            return switch (evidence.valueState()) {
-                case NULL -> new ContainerState(ValueState.NULL, -1);
-                case EMPTY -> new ContainerState(ValueState.EMPTY, 0);
-                case VALUE -> {
-                    if (evidence.actualLength() < 0) {
-                        throw new IllegalStateException(
-                                "Replay container VALUE requires actualLength >= 0: " + evidence.key()
-                        );
-                    }
-                    yield new ContainerState(ValueState.VALUE, evidence.actualLength());
-                }
-                case NO_VALUE -> throw new IllegalStateException(
-                        "Container replay cannot use NO_VALUE: " + evidence.key()
+            path = Path.of(root.writtenPath);
+            if (!java.nio.file.Files.exists(path)) {
+                throw new IllegalStateException(
+                        "Replay file not found. Generation fallback is forbidden: " + root.writtenPath
                 );
-            };
+            }
+            try {
+                bytes = java.nio.file.Files.readAllBytes(path);
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException("Failed to read replay file: " + path, e);
+            }
+            logicalName = path.getFileName().toString();
+            contentType = "application/octet-stream";
+        } else {
+            FilePlan plan = root.filePlan;
+            if (root.writtenPath == null) {
+                path = writeFile(root, plan);
+                root.writtenPath = path.toAbsolutePath().toString();
+            } else {
+                path = Path.of(root.writtenPath);
+            }
+            bytes = plan.content();
+            logicalName = plan.fileName();
+            contentType = plan.contentType();
         }
-
-        int size = containerSizes.resolve(instruction);
-        if (size == -1) {
-            return new ContainerState(ValueState.NULL, -1);
-        }
-        return new ContainerState(size == 0 ? ValueState.EMPTY : ValueState.VALUE, size);
+        return fileConverter.convert(type, path, logicalName, contentType, bytes);
     }
 
-    private Object createEmptyContainer(TestDataInstruction instruction) {
-        String conv = instruction.convModel().toUpperCase();
-        if ("MAP".equals(conv)) {
-            return containerFactory.createMap(List.of(), List.of());
+    private Path writeFile(RawNode root, FilePlan plan) {
+        try {
+            java.nio.file.Files.createDirectories(fileDir);
+            String suffix = suffixOf(plan.fileName());
+            Path path = fileDir.resolve(
+                    "f" + fileCounter.incrementAndGet() + suffix
+            );
+            java.nio.file.Files.write(path, plan.content());
+            path.toFile().deleteOnExit();
+            return path;
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException("Failed to write generated file for " + root.instruction.key(), e);
         }
-        return containerFactory.createCollection(conv, instruction.referenceType(), List.of());
     }
+
+    private static String suffixOf(String fileName) {
+        int dot = fileName.lastIndexOf('.');
+        return dot >= 0 ? fileName.substring(dot) : ".bin";
+    }
+
+    private static String stripReason(String reason) {
+        return reason == null ? "" : reason;
+    }
+
+    private Object materialize(RawNode node, Class<?> type) {
+        if (node.reason != null) {
+            UnrepresentableValueException e = new UnrepresentableValueException(node.reason, node.detail);
+            e.markAttached();
+            throw e;
+        }
+        try {
+            if (!node.container) {
+                return converter.convert(node.state, node.serialized, type);
+            }
+            if (node.state == ValueState.NULL) {
+                return null;
+            }
+            if ("MAP".equalsIgnoreCase(node.instruction.convModel())) {
+                List<Object> keys = new ArrayList<>(node.keys.size());
+                List<Object> values = new ArrayList<>(node.values.size());
+                for (RawNode key : node.keys) {
+                    keys.add(materialize(key, elementClass(key)));
+                }
+                for (RawNode value : node.values) {
+                    values.add(materialize(value, elementClass(value)));
+                }
+                return containerFactory.createMap(node.instruction.referenceType(), keys, values);
+            }
+            List<Object> values = new ArrayList<>(node.children.size());
+            for (RawNode child : node.children) {
+                values.add(materialize(child, elementClass(child)));
+            }
+            return containerFactory.createCollection(
+                    node.instruction.convModel(),
+                    node.instruction.referenceType(),
+                    values
+            );
+        } catch (UnrepresentableValueException e) {
+            if (!e.isAttached()) {
+                node.conversionFailure = e;
+                e.markAttached();
+            }
+            throw e;
+        }
+    }
+
+    private Class<?> elementClass(RawNode node) {
+        return node.container
+                ? Object.class
+                : javaTypes.resolveScalarClass(node.instruction.referenceType());
+    }
+
+    private static TestValue.State stateOf(RawNode root) {
+        return switch (root.state) {
+            case NULL, NO_VALUE -> TestValue.State.NULL;
+            case EMPTY -> TestValue.State.EMPTY;
+            case VALUE -> TestValue.State.VALUE;
+            case UNREPRESENTABLE, BLOCKED -> throw new IllegalStateException(
+                    "Non-usable root reached materialization: " + root.instruction.key()
+            );
+        };
+    }
+
+    // ------------------------------------------------------------------
+    // Evidence
+    // ------------------------------------------------------------------
+
+    private void record(RawNode node) {
+        ValueState state = node.state;
+        String reason = "";
+        String actualValue = node.container ? "" : node.serialized;
+        if (node.reason != null) {
+            state = ValueState.UNREPRESENTABLE;
+            reason = node.reason.name() + ": " + node.detail;
+        } else if (node.conversionFailure != null) {
+            state = ValueState.UNREPRESENTABLE;
+            reason = node.conversionFailure.reason().name() + ": " + node.conversionFailure.detail();
+        } else if (node.file) {
+            if (node.state == ValueState.BLOCKED) {
+                reason = node.detail;
+                actualValue = "";
+            } else {
+                actualValue = node.writtenPath == null ? "" : node.writtenPath;
+            }
+        }
+        recorder.record(node.instruction, node.elementIndex, state, actualValue, node.actualLength, mode, reason);
+
+        for (RawNode child : node.children) {
+            record(child);
+        }
+        for (int i = 0; i < node.keys.size(); i++) {
+            record(node.keys.get(i));
+            record(node.values.get(i));
+        }
+    }
+
+    private static UnrepresentableValueException reasonOf(TestDataEvidence evidence) {
+        String raw = evidence.reason() == null ? "" : evidence.reason().trim();
+        int colon = raw.indexOf(':');
+        String code = colon >= 0 ? raw.substring(0, colon).trim() : raw;
+        String detail = colon >= 0 ? raw.substring(colon + 1).trim() : "";
+        try {
+            return new UnrepresentableValueException(UnrepresentableReason.valueOf(code), detail);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException(
+                    "Replay UNREPRESENTABLE row has no valid reason: " + evidence.key(), e
+            );
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // helpers
+    // ------------------------------------------------------------------
 
     private TestDataEvidence requireReplay(TestDataInstruction instruction, int elementIndex) {
         TestDataEvidenceKey key = new TestDataEvidenceKey(
@@ -264,17 +627,6 @@ public final class TestDataRuntime implements AutoCloseable {
         return evidence;
     }
 
-    private void recordContainer(
-            TestDataInstruction instruction,
-            int elementIndex,
-            ValueState state,
-            int actualLength
-    ) {
-        if (recorder != null) {
-            recorder.recordContainer(instruction, elementIndex, state, actualLength, mode);
-        }
-    }
-
     private GeneratedValue makeUnique(
             TestDataInstruction instruction,
             GeneratedValue value,
@@ -286,27 +638,32 @@ public final class TestDataRuntime implements AutoCloseable {
 
         String conv = instruction.convModel().toUpperCase();
         String raw = value.serializedValue();
-        return switch (conv) {
-            case "STRING" -> GeneratedValue.value(raw + "_" + siblingIndex);
-            case "CHAR" -> GeneratedValue.value(String.valueOf((char) ('A' + siblingIndex)));
-            case "NUMBER" -> GeneratedValue.value(
-                    new BigDecimal(raw).add(BigDecimal.valueOf(siblingIndex)).stripTrailingZeros().toPlainString()
+        try {
+            return switch (conv) {
+                case "STRING" -> GeneratedValue.value(raw + "_" + siblingIndex);
+                case "CHAR" -> GeneratedValue.value(String.valueOf((char) ('A' + siblingIndex)));
+                case "NUMBER", "DECIMAL" -> GeneratedValue.value(
+                        new BigDecimal(raw).add(BigDecimal.valueOf(siblingIndex)).stripTrailingZeros().toPlainString()
+                );
+                case "DATE" -> GeneratedValue.value(
+                        LocalDate.parse(raw).plusDays(siblingIndex).toString()
+                );
+                case "DATETIME" -> GeneratedValue.value(
+                        LocalDateTime.parse(raw).plusSeconds(siblingIndex).toString()
+                );
+                case "ENUM" -> uniqueEnum(instruction, siblingIndex);
+                default -> throw new IllegalStateException(
+                        "Cannot deterministically create unique value for convModel="
+                                + instruction.convModel() + ": " + instruction.key()
+                );
+            };
+        } catch (NumberFormatException | DateTimeParseException e) {
+            throw new UnrepresentableValueException(
+                    UnrepresentableReason.NOT_CONVERTIBLE,
+                    "'" + raw + "' cannot be made unique as " + instruction.convModel(),
+                    e
             );
-            case "DECIMAL" -> GeneratedValue.value(
-                    new BigDecimal(raw).add(BigDecimal.valueOf(siblingIndex)).stripTrailingZeros().toPlainString()
-            );
-            case "DATE" -> GeneratedValue.value(
-                    LocalDate.parse(raw).plusDays(siblingIndex).toString()
-            );
-            case "DATETIME" -> GeneratedValue.value(
-                    LocalDateTime.parse(raw).plusSeconds(siblingIndex).toString()
-            );
-            case "ENUM" -> uniqueEnum(instruction, siblingIndex);
-            default -> throw new IllegalStateException(
-                    "Cannot deterministically create unique value for convModel="
-                            + instruction.convModel() + ": " + instruction.key()
-            );
-        };
+        }
     }
 
     private GeneratedValue uniqueEnum(TestDataInstruction instruction, int siblingIndex) {
@@ -335,23 +692,11 @@ public final class TestDataRuntime implements AutoCloseable {
 
     private static boolean isContainer(TestDataInstruction instruction) {
         String conv = instruction.convModel().toUpperCase();
-        return "COLLECTION".equals(conv) || "ARRAY".equals(conv) || "MAP".equals(conv);
+        return "COLLECTION".equals(conv) || "SET".equals(conv) || "MAP".equals(conv);
     }
 
-    private static boolean isSetReference(String referenceType) {
-        if (referenceType == null) {
-            return false;
-        }
-        String raw = referenceType.trim();
-        int generic = raw.indexOf('<');
-        if (generic >= 0) {
-            raw = raw.substring(0, generic);
-        }
-        int dot = raw.lastIndexOf('.');
-        if (dot >= 0) {
-            raw = raw.substring(dot + 1);
-        }
-        return raw.equals("Set") || raw.equals("HashSet") || raw.equals("LinkedHashSet");
+    private static boolean isFile(TestDataInstruction instruction) {
+        return "FILE".equalsIgnoreCase(instruction.convModel());
     }
 
     @Override
@@ -367,16 +712,67 @@ public final class TestDataRuntime implements AutoCloseable {
         return value;
     }
 
-    private record ContainerState(ValueState state, int size) {
+    /** A raw value and, for containers, its children. */
+    private static final class RawNode {
+        private final TestDataInstruction instruction;
+        private final int elementIndex;
+        private final boolean container;
+
+        /** Built by getContainerSize: the size only, without children. */
+        private boolean sizeOnly;
+        private ValueState state;
+        private String serialized = "";
+        private int actualLength = -1;
+
+        /** FILE values. */
+        private boolean file;
+        private FilePlan filePlan;
+        private String writtenPath;
+
+        /** Set when the value could not be created (generation or Replay). */
+        private UnrepresentableReason reason;
+        private String detail = "";
+
+        /** Set when the value could not be converted to the type of the first request. */
+        private UnrepresentableValueException conversionFailure;
+
+        private final List<RawNode> children = new ArrayList<>();
+        private final List<RawNode> keys = new ArrayList<>();
+        private final List<RawNode> values = new ArrayList<>();
+
+        private RawNode(TestDataInstruction instruction, int elementIndex, boolean container) {
+            this.instruction = instruction;
+            this.elementIndex = elementIndex;
+            this.container = container;
+        }
+
+        private void markUnrepresentable(UnrepresentableValueException e) {
+            this.state = ValueState.UNREPRESENTABLE;
+            this.reason = e.reason();
+            this.detail = e.detail();
+            this.actualLength = -1;
+        }
     }
 
     public static final class Builder {
         private Path instructionCsv;
         private Path evidenceOutputCsv;
         private Path replayInputCsv;
+        private Path fileDir;
+        private SafetyValve safetyValve;
         private TestDataMode mode = TestDataMode.GENERATE;
 
         private Builder() {
+        }
+
+        public Builder fileDir(Path value) {
+            this.fileDir = value;
+            return this;
+        }
+
+        public Builder safetyValve(SafetyValve value) {
+            this.safetyValve = value;
+            return this;
         }
 
         public Builder instructionCsv(Path value) {

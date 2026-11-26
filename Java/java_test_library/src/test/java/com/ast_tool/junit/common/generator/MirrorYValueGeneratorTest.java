@@ -1,7 +1,11 @@
 package com.ast_tool.junit.common.generator;
 
 import com.ast_tool.junit.common.model.DataRole;
+import com.ast_tool.junit.common.model.GeneratedValue;
 import com.ast_tool.junit.common.model.TestDataInstruction;
+import com.ast_tool.junit.common.model.UnrepresentableReason;
+import com.ast_tool.junit.common.model.UnrepresentableValueException;
+import com.ast_tool.junit.common.model.ValueState;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -14,7 +18,7 @@ class MirrorYValueGeneratorTest {
 
     @Test
     void allSevenYIds() {
-        TestDataInstruction string = instruction("STRING", "2", "6");
+        TestDataInstruction string = instruction("STRING", "2", "6", "-", "-", "-");
 
         assertNullValue(generator.generate(string, "1:length_null"));
         assertEquals("", generator.generate(string, "2:length_empty").serializedValue());
@@ -27,7 +31,7 @@ class MirrorYValueGeneratorTest {
 
     @Test
     void numericBoundaries() {
-        TestDataInstruction number = instruction("NUMBER", "1", "65535");
+        TestDataInstruction number = instruction("NUMBER", "1", "65535", "-", "-", "-");
 
         assertEquals("1", generator.generate(number, "3:length_min").serializedValue());
         assertEquals("0", generator.generate(number, "4:length_min_minus_1").serializedValue());
@@ -36,11 +40,46 @@ class MirrorYValueGeneratorTest {
         assertEquals("32768", generator.generate(number, "7:length_normal_mid").serializedValue());
     }
 
-    private static void assertNullValue(com.ast_tool.junit.common.model.GeneratedValue value) {
-        assertEquals(com.ast_tool.junit.common.model.ValueState.NULL, value.state());
+    @Test
+    void exclusiveDecimalBoundariesUseFractionStep() {
+        TestDataInstruction decimal = instruction("DECIMAL", "0", "1", "0", "0", "2");
+
+        assertEquals("0.01", generator.generate(decimal, "3:length_min").serializedValue());
+        assertEquals("0", generator.generate(decimal, "4:length_min_minus_1").serializedValue());
+        assertEquals("0.99", generator.generate(decimal, "5:length_max").serializedValue());
+        assertEquals("1", generator.generate(decimal, "6:length_max_plus_1").serializedValue());
     }
 
-    private static TestDataInstruction instruction(String conv, String min, String max) {
+    @Test
+    void undefinedBoundaryIsUnrepresentable() {
+        TestDataInstruction number = instruction("NUMBER", "-", "10", "-", "-", "-");
+
+        UnrepresentableValueException ex = assertThrows(
+                UnrepresentableValueException.class,
+                () -> generator.generate(number, "3:length_min")
+        );
+        assertEquals(UnrepresentableReason.BOUNDARY_UNDEFINED, ex.reason());
+    }
+
+    @Test
+    void unknownIdIsADefect() {
+        TestDataInstruction number = instruction("NUMBER", "1", "10", "-", "-", "-");
+
+        assertThrows(IllegalStateException.class, () -> generator.generate(number, "length_unknown"));
+    }
+
+    private static void assertNullValue(GeneratedValue value) {
+        assertEquals(ValueState.NULL, value.state());
+    }
+
+    private static TestDataInstruction instruction(
+            String conv,
+            String min,
+            String max,
+            String minInclusive,
+            String maxInclusive,
+            String fraction
+    ) {
         return new TestDataInstruction(
                 "UTAPI-1",
                 "request.value",
@@ -52,6 +91,9 @@ class MirrorYValueGeneratorTest {
                 "-",
                 min,
                 max,
+                minInclusive,
+                maxInclusive,
+                fraction,
                 false,
                 "-",
                 "",

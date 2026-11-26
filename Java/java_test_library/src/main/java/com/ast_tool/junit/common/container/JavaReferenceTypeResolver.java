@@ -2,9 +2,12 @@ package com.ast_tool.junit.common.container;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.time.OffsetTime;
 import java.time.ZonedDateTime;
 import java.util.UUID;
 
@@ -37,6 +40,13 @@ public final class JavaReferenceTypeResolver {
             case "LocalDateTime", "java.time.LocalDateTime" -> LocalDateTime.class;
             case "OffsetDateTime", "java.time.OffsetDateTime" -> OffsetDateTime.class;
             case "ZonedDateTime", "java.time.ZonedDateTime" -> ZonedDateTime.class;
+            case "Instant", "java.time.Instant" -> Instant.class;
+            case "LocalTime", "java.time.LocalTime" -> LocalTime.class;
+            case "OffsetTime", "java.time.OffsetTime" -> OffsetTime.class;
+            case "Date", "java.util.Date" -> java.util.Date.class;
+            case "java.sql.Date" -> java.sql.Date.class;
+            case "Time", "java.sql.Time" -> java.sql.Time.class;
+            case "Timestamp", "java.sql.Timestamp" -> java.sql.Timestamp.class;
             case "UUID", "java.util.UUID" -> UUID.class;
             default -> load(raw);
         };

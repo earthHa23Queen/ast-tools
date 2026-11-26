@@ -1,6 +1,5 @@
 package com.ast_tool.junit.common.evidence;
 
-import com.ast_tool.junit.common.model.GeneratedValue;
 import com.ast_tool.junit.common.model.TestDataInstruction;
 import com.ast_tool.junit.common.model.TestDataMode;
 import com.ast_tool.junit.common.model.ValueState;
@@ -26,13 +25,17 @@ public final class TestDataEvidenceRecorder {
             "mirrorZ",
             "validationMin",
             "validationMax",
+            "validationMinInclusive",
+            "validationMaxInclusive",
+            "validationFraction",
             "nullable",
             "referenceType",
             "elementIndex",
             "valueState",
             "actualValue",
             "actualLength",
-            "runMode"
+            "runMode",
+            "reason"
     );
 
     private final Path output;
@@ -42,20 +45,18 @@ public final class TestDataEvidenceRecorder {
         ensureHeader();
     }
 
-    public synchronized void record(
-            TestDataInstruction instruction,
-            GeneratedValue value,
-            TestDataMode mode
-    ) {
-        record(instruction, -1, value, value.actualLength(), mode);
-    }
-
+    /**
+     * Records one generated (or replayed) value.
+     * reason is "CODE: detail" when valueState is UNREPRESENTABLE, otherwise empty.
+     */
     public synchronized void record(
             TestDataInstruction instruction,
             int elementIndex,
-            GeneratedValue value,
+            ValueState valueState,
+            String actualValue,
             int actualLength,
-            TestDataMode mode
+            TestDataMode mode,
+            String reason
     ) {
         if (elementIndex < -1) {
             throw new IllegalArgumentException("elementIndex must be -1 or greater");
@@ -71,30 +72,18 @@ public final class TestDataEvidenceRecorder {
                 instruction.mirrorZ(),
                 instruction.validationMin(),
                 instruction.validationMax(),
+                instruction.validationMinInclusive(),
+                instruction.validationMaxInclusive(),
+                instruction.validationFraction(),
                 Boolean.toString(instruction.nullable()),
                 instruction.referenceType(),
                 Integer.toString(elementIndex),
-                value.state().name(),
-                value.serializedValue(),
+                valueState.name(),
+                nullToEmpty(actualValue),
                 Integer.toString(actualLength),
-                mode.name()
+                mode.name(),
+                nullToEmpty(reason)
         ));
-    }
-
-    public synchronized void recordContainer(
-            TestDataInstruction instruction,
-            int elementIndex,
-            ValueState state,
-            int actualLength,
-            TestDataMode mode
-    ) {
-        GeneratedValue value = switch (state) {
-            case NULL -> GeneratedValue.nullValue();
-            case EMPTY -> GeneratedValue.emptyValue();
-            case VALUE -> GeneratedValue.value("");
-            case NO_VALUE -> GeneratedValue.noValue();
-        };
-        record(instruction, elementIndex, value, actualLength, mode);
     }
 
     private void ensureHeader() {

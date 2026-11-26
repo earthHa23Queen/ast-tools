@@ -15,12 +15,15 @@ import java.util.stream.Collectors;
 /**
  * CsvOutput
  * TS版 csv_output.ts の Java移植版。
- * ソースファイルレベルCSV・メソッドレベルCSVの2種類のみを出力する。
- * JSON出力は行わない（JSON全廃に伴い、JsonOutput.java相当のクラスは作成していない）。
+ * ソースファイルレベルCSV・メソッドレベルCSV・フィールドレベルCSVの3種類を出力する。
+ * JSON出力は行わない。
  *
  * BOM無しUTF-8で固定出力する（Excelでの文字化け防止。TS版のwriteFile()と同じ対応）。
  * v1のJavaで発生した「config.jsonのencoding設定を無視してMS932固定になっていた」不具合の
  * 反省を踏まえ、v2では設定項目自体を設けず、実装を1本化した。
+ *
+ * 【今回の修正】validationMin / validationMax の long 化に対応した
+ * （String.valueOf(long) により、10進数の整数表記で出力される）。
  */
 public class CsvOutput {
 
@@ -68,7 +71,7 @@ public class CsvOutput {
         writeFile(config.getMethodCsvFilename(), headerLine + "\n" + String.join("\n", lines), config);
     }
 
-    // 【新規】フィールドレベルCSV（3つ目のCSV）の出力
+    // フィールドレベルCSV（3つ目のCSV）の出力
     public void writeFieldCsv(List<MethodInfo.FieldRow> rows, AppConfig config) throws IOException {
         String headerLine = String.join(",", escapeAll(MethodInfo.FIELD_ROW_HEADER));
 
@@ -83,7 +86,10 @@ public class CsvOutput {
                 escapeCsv(String.valueOf(r.validationMin)),
                 escapeCsv(String.valueOf(r.validationMax)),
                 escapeCsv(String.valueOf(r.nullable)),
-                escapeCsv(r.rawAnnotations))).collect(Collectors.toList());
+                escapeCsv(r.rawAnnotations),
+                escapeCsv(r.isStatic ? "1" : "0"),
+                escapeCsv(r.accessModifier == null ? MethodInfo.HYPHEN : r.accessModifier)))
+                .collect(Collectors.toList());
 
         writeFile(config.getFieldCsvFilename(), headerLine + "\n" + String.join("\n", lines), config);
     }

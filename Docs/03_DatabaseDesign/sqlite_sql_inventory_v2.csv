@@ -1,0 +1,229 @@
+﻿no,分類,ファイル,入力（参照先）,用途,主な出力
+1,テーブル,create/create_source_file_level_cleaner.sql,Cleaner CSV,importを1要素1行で保持,filePath/importName/isStatic/isWildcard/importTypeName
+2,テーブル,create/create_source_file_level_cleaner_tmp.sql,CSV取込,取込用の一時表,全列TEXT
+3,テーブル,create/create_method_level_cleaner.sql,Cleaner CSV,メソッド・構造・スロットの3rowType,rowType/rowKind/process1-9/controlKind/mt*/am*/slot*
+4,テーブル,create/create_method_level_cleaner_tmp.sql,CSV取込,取込用の一時表,全列TEXT
+5,テーブル,create/create_field_level_cleaner.sql,Cleaner CSV,フィールド・引数の値とスロット,fieldKind/argIndex/VALUE_*/LENGTH_*/SIZE_*/DIGITS_*/NULL_RULE/isStatic/accessModifier
+6,テーブル,create/create_field_level_cleaner_tmp.sql,CSV取込,取込用の一時表,全列TEXT
+7,テーブル,create/create_type_level_cleaner.sql,Cleaner CSV,型と継承関係,fqn/typeKind/refKind/refName/refFqn
+8,テーブル,create/create_type_level_cleaner_tmp.sql,CSV取込,取込用の一時表,全列TEXT
+9,テーブル,create/create_object_level_cleaner.sql,Cleaner CSV,型の式の木,rootId/nodeId/parentNodeId/depth/position/convModel/typeState/unresolvedReason
+10,テーブル,create/create_object_level_cleaner_tmp.sql,CSV取込,取込用の一時表,全列TEXT
+11,テーブル,create/create_mirror_x_axis.sql,カタログCSV,X軸カタログ(V2),n/root_id/branch_id/leaf_id/leaf_edge_id/x_id/x_name
+12,テーブル,create/create_mirror_x_axis_tmp.sql,CSV取込,取込用の一時表,全列TEXT
+13,テーブル,create/create_mirror_y_axis.sql,カタログCSV,Y軸カタログ(V2。root_id追加/domains_name廃止),root_id/y_id/y_name/logic
+14,テーブル,create/create_mirror_y_axis_tmp.sql,CSV取込,取込用の一時表,全列TEXT
+15,テーブル,create/create_mirror_z_axis.sql,カタログCSV,Z軸カタログ(V2。z_kind追加),z_id/z_type/group_id/z_kind/variants
+16,テーブル,create/create_mirror_z_axis_tmp.sql,CSV取込,取込用の一時表,全列TEXT
+17,テーブル,create/create_lang_data_models.sql,マスタCSV,型とconvModelの対応,language/data_model/conv_model/min_value/max_value
+18,テーブル,create/create_lang_data_models_tmp.sql,CSV取込,取込用の一時表,全列TEXT
+19,テーブル,create/create_x_axis_rank.sql,新規マスタ,X軸の採用候補（要素単位）の品質観点・序列,conv_model/x_id/quality_id/rank
+20,テーブル,create/create_x_axis_rank_tmp.sql,CSV取込,取込用の一時表,全列TEXT
+21,テーブル,create/create_quality_level_quota.sql,新規マスタ,品質レベル×conv_model×quality_id別の要素採用本数,quality_level/conv_model/quality_id/quota
+22,テーブル,create/create_quality_level_quota_tmp.sql,CSV取込,取込用の一時表,全列TEXT
+23,テーブル,create/create_z_x_element.sql,新規マスタ,Zが要求するX軸要素(x_id)の対応。1つのZに複数の要素が紐づく(1対多),z_id/x_id/memo
+24,テーブル,create/create_z_x_element_tmp.sql,CSV取込,取込用の一時表,全列TEXT
+25,テーブル,create/create_ast_db_config.sql,シェル投入,ツール固有の設定値の箱,config_key/config_value/value_type/scope/memo
+26,テーブル,create/create_test_spec.sql,AI生成CSV,テスト仕様書(列構成は test-spec-format.md に従う28列。CHECK制約なし。不整合は ng_* で検出)。Observation/Expected/FailureDiscriminationはオラクルのマスタのIDを「n. ID」の改行区切りで持つ。CaseNoは文字列の列を持たず、CaseNo_SystemIdと1桁1列の18桁(R1〜R4/F1〜F4/M1〜M4/C1〜C4/S1〜S2)で持つ(主キー。取込時にSQLが採番)。要不要(人だけが記入。既定値-)を備考の前に置く,CaseNo_SystemId/CaseNo_R1〜S2/targetId/大分類〜想定結果判断基準・判断手順/Observation/Expected/FailureDiscrimination/generatorTarget/generatorRule/予定日〜再実施テスト仕様書ファイル名ないしファイルパス/要不要/備考
+27,テーブル,create/create_test_spec_tmp.sql,CSV取込,取込用の一時表(テスト仕様書生成AIの出力28列。AIのCaseNoはここにだけ入る),全列TEXT
+28,テーブル,create/create_test_spec_validation_candidates.sql,test_spec_validation_inputs,エクスポート時点の候補スナップショット(対象単位。検証はこれを参照)。origin=X経路/Z経路,targetId/axis/mirrorId/x_leaf_id/z_kind/origin/exportedAt
+29,テーブル,create/create_test_spec_validation_targets.sql,ex_target,エクスポート時点の対象スナップショット,targetId/exportedAt
+30,テーブル,create/index.sql,全テーブル,結合キーへのインデックス(オラクルのマスタ: oracle_vocabularyの(vocab_id)・(vocab_type/vocab_id)、oracle_observation_relationの(observation_id/relation_id)を含む。test_spec_dataの(targetId)・(targetId/観点ID_X/観点ID_Y/観点ID_Z)、test_data_instructionの(CaseNo/dataId)を含む。test_spec_oracle_lineとtest_spec_validation_oracle_candidatesは主キーで足りる),―
+31,テーブル,drop/drop_*.sql,―,create対応のdrop(オラクルの表・tmpとtest_spec_validation_inputsを含む)、index(drop_index.sql。idx_snapi_targetと新しいインデックスを含む。dropIndexes.shが実行)。drop_index.sql以外はdropTables.shが実行,―
+32,取込,dml_insert/data_tmp_to_source_file_level_cleaner.sql,source_file_level_cleaner_tmp,型変換して本体へ移送,―
+33,取込,dml_insert/data_tmp_to_method_level_cleaner.sql,method_level_cleaner_tmp,型変換して本体へ移送,―
+34,取込,dml_insert/data_tmp_to_field_level_cleaner.sql,field_level_cleaner_tmp,型変換して本体へ移送(空文字はNULL),―
+35,取込,dml_insert/data_tmp_to_type_level_cleaner.sql,type_level_cleaner_tmp,型変換して本体へ移送,―
+36,取込,dml_insert/data_tmp_to_object_level_cleaner.sql,object_level_cleaner_tmp,型変換して本体へ移送,―
+37,取込,dml_insert/data_tmp_to_mirror_x_axis.sql,mirror_x_axis_tmp,カタログ移送,―
+38,取込,dml_insert/data_tmp_to_mirror_y_axis.sql,mirror_y_axis_tmp,カタログ移送,―
+39,取込,dml_insert/data_tmp_to_mirror_z_axis.sql,mirror_z_axis_tmp,カタログ移送,―
+40,取込,dml_insert/data_tmp_to_lang_data_models.sql,lang_data_models_tmp,マスタ移送,―
+41,取込,dml_insert/data_tmp_to_x_axis_rank.sql,x_axis_rank_tmp,マスタ移送,―
+42,取込,dml_insert/data_tmp_to_quality_level_quota.sql,quality_level_quota_tmp,マスタ移送,―
+43,取込,dml_insert/data_tmp_to_z_x_element.sql,z_x_element_tmp,マスタ移送,―
+44,取込,dml_insert/data_tmp_to_test_spec.sql,test_spec_tmp,テスト仕様書の取込。AIのCaseNoは廃止し、CaseNoをSQLが採番して1桁1列で入れる(RRRR=FFFFの上の桁/FFFF=ソースファイルをmlcのnの順/MMMM=ファイル内のtargetIdをnの順/CCCC=メソッド内のケースをx・y・zのnの順(-は先頭。同条件はtmpのrowid順)/SS=00)。CaseNo_SystemIdはv_configのcase_no_prefix。要不要は入れない(既定値-),―
+45,取込,dml_insert/set_ast_db_config.sql,シェル引数,config.jsonの値を投入(DELETE後INSERT)。project_info_files(projectInfoFilesのJSON配列の文字列)を含む。case_no_prefix(CaseNoのシステムID)を投入し、case_no_separator/case_no_serial_digits/case_no_startは投入しない,―
+46,取込,dml_insert/snapshot_validation_candidates.sql,ex_mirror_candidate,エクスポート時に候補を固定(入力単位を ex_mirror_candidate から1回投入し、対象単位はその表から集約。DELETE後INSERT),―
+47,取込,dml_insert/snapshot_validation_targets.sql,ex_target,エクスポート時に対象を固定(DELETE後INSERT),―
+48,L1.全件取得,view/sfc.sql,source_file_level_cleaner,全件取得,全列
+49,L1.全件取得,view/mlc.sql,method_level_cleaner,全件取得,全列
+50,L1.全件取得,view/flc.sql,field_level_cleaner,全件取得,全列
+51,L1.全件取得,view/tlc.sql,type_level_cleaner,全件取得,全列
+52,L1.全件取得,view/olc.sql,object_level_cleaner,全件取得,全列
+53,L1.全件取得,view/x.sql,mirror_x_axis,全件取得,全列
+54,L1.全件取得,view/y.sql,mirror_y_axis,全件取得,全列
+55,L1.全件取得,view/z.sql,mirror_z_axis,全件取得,全列
+56,L1.全件取得,view/lang.sql,lang_data_models,全件取得,全列
+57,L1.全件取得,view/xrank.sql,x_axis_rank,全件取得,全列
+58,L1.全件取得,view/quota.sql,quality_level_quota,全件取得,全列
+59,L1.全件取得,view/zx.sql,z_x_element,全件取得,全列
+60,L1.全件取得,view/cfg.sql,ast_db_config,全件取得,全列
+61,L1.全件取得,view/spec.sql,test_spec,全件取得,全列
+62,L1.全件取得,view/snapc.sql,test_spec_validation_candidates,全件取得(候補スナップショット),全列
+63,L1.全件取得,view/snapt.sql,test_spec_validation_targets,全件取得(対象スナップショット),全列
+64,L2.特殊行,view/r_file.sql,sfc,ファイル行(className='-'),filePath/lineCount
+65,L2.特殊行,view/r_class.sql,sfc,クラス行(className<>'-'),filePath/className/件数列
+66,L2.特殊行,view/r_import.sql,sfc,import行(importIndex<>-1),filePath/importName/importTypeName
+67,L2.特殊行,view/r_method.sql,mlc,BASE×argument(メソッド1件1行),filePath/className/methodName/process1/mt*/am*
+68,L2.特殊行,view/r_struct.sql,mlc,BASE×structure(制御構造),process1-9/controlKind/controlText
+69,L2.特殊行,view/r_case.sql,mlc,ITEM×caseLabel,process1-9/itemIndex/itemText
+70,L2.特殊行,view/r_catch.sql,mlc,ITEM×catchType,process1-9/itemIndex/itemText
+71,L2.特殊行,view/r_arg.sql,mlc,SLOT×argument(引数1件1行),process1/slotIndex/argName/argTypeRaw/argIsVarArgs
+72,L2.特殊行,view/r_const.sql,mlc,SLOT×const(定数),className/constName/constValue/constValueState
+73,L2.特殊行,view/r_type.sql,mlc,SLOT×type(パッケージ・継承),className/refKind/refName
+74,L2.特殊行,view/r_enum.sql,mlc,SLOT×enum(列挙子),className/slotIndex/enumConstName
+75,L2.特殊行,view/r_field.sql,flc,fieldKind='field'(staticフィールドは除く),filePath/className/fieldName/スロット列
+76,L2.特殊行,view/r_param.sql,flc,fieldKind='parameter',process1/argIndex/スロット列
+77,L2.特殊行,view/r_type_def.sql,tlc,型1件1行(DISTINCTで重複排除。継承を持つ型も漏らさない),filePath/typeName/fqn/typeKind/packageName
+78,L2.特殊行,view/r_extends.sql,tlc,extends関係のみ,fqn/refName/refFqn
+79,L2.特殊行,view/r_implements.sql,tlc,implements関係のみ,fqn/refName/refFqn
+80,L2.特殊行,view/r_obj_root.sql,olc,position='ROOT'(型の式の根),rootId/ownerKind/convModel/typeState/typeFqn
+81,L2.特殊行,view/r_obj_child.sql,olc,position<>'ROOT'(子ノード),rootId/nodeId/parentNodeId/depth/position
+82,L2.特殊行,view/r_x_root.sql,x,root行のみ,root_id/x_name
+83,L2.特殊行,view/r_x_leaf.sql,x,【廃止】v_axis_x が要素単位になったため不要,root_id/branch_id/leaf_id
+84,L2.特殊行,view/r_x_edge.sql,x,【廃止】v_axis_x が要素単位になったため不要,leaf_id/leaf_edge_id/x_id/x_name
+85,L2.特殊行,view/r_y_root.sql,y,root_id単位,root_id/y_id/logic
+86,L2.特殊行,view/r_z_fixed.sql,z,z_kindが確定型,z_id/z_type/z_kind
+87,L2.特殊行,view/r_z_judge.sql,z,z_kindが判断型,z_id/z_type/z_kind
+88,L4a.入力確定,view/v_config.sql,cfg,scope解決済みの設定値(言語別>global),config_key/config_value
+89,L4a.入力確定,view/v_type.sql,r_extends/r_implements/r_type_def,型マスタ(パッケージ・外側・種別),fqn/typeKind/packageName
+90,L4a.入力確定,view/v_method.sql,r_method/v_type,メソッド一覧に型の種別を結合,targetId/isConstructor/isStatic/visibility/typeKind
+91,L4a.入力確定,view/v_target.sql,v_method,テスト対象の絞り込み(抽象・暗黙・宣言のみを除外),targetId/除外理由
+92,L4a.入力確定,view/v_harness.sql,v_method/r_arg/v_target,組み立て方(インスタンス化要否・リフレクション要否・コンストラクタ引数),targetId/needsInstance/needsReflection/ctorArgs
+93,L4a.入力確定,view/v_conv.sql,r_obj_root/v_type,型からconvModelを確定(VOID/ENUM/OBJECT含む),rootId/convModel/typeState
+94,L4a.入力確定,view/v_bound.sql,r_param/r_field,境界値と状態・出所。フィールドのinputKeyはfilePath#className#field#fieldName(同名クラスの衝突を防ぐ),inputKey/VALUE_*/LENGTH_*/SIZE_*/DIGITS_*/state
+95,L4a.入力確定,view/v_null_rule.sql,v_bound/r_param/v_conv,null可否(型の物理制約と併合),inputKey/nullRule/isNullable
+96,L4a.入力確定,view/v_arg.sql,r_arg/v_type/v_bound/v_conv/v_null_rule,引数1件の完成形(u_inputの結合元。列を揃える),inputKey/targetId/argIndex/convModel/境界値
+97,L4a.入力確定,view/v_field.sql,r_field/v_type/v_bound/v_conv/v_null_rule,フィールド1件の完成形(u_inputの結合元。列を揃える)。inputKeyはfilePath#className#field#fieldName。static除外はr_field,inputKey/fqn/fieldName/convModel/境界値
+98,L4a.入力確定,view/v_type_tree_1.sql,v_conv,型ツリー深さ1(根。DTO展開の起点),inputKey/path/depth/convModel/refFqn
+99,L4a.入力確定,view/v_type_tree_2.sql,v_type_tree_1/r_obj_child/v_type/v_field/v_conv/v_config,型ツリー深さ2(同型の構造),同上
+100,L4a.入力確定,view/v_type_tree_3.sql,v_type_tree_2/r_obj_child/v_type/v_field/v_conv/v_config,型ツリー深さ3(同型の構造),同上
+101,L4a.入力確定,view/v_type_tree_4.sql,v_type_tree_3/r_obj_child/v_type/v_field/v_conv/v_config,型ツリー深さ4(同型の構造),同上
+102,L4a.入力確定,view/v_type_tree_5.sql,v_type_tree_4/r_obj_child/v_type/v_field/v_conv/v_config,型ツリー深さ5(同型の構造),同上
+103,L4a.入力確定,view/v_type_tree_6.sql,v_type_tree_5/r_obj_child/v_type/v_field/v_conv/v_config,型ツリー深さ6(同型の構造),同上
+104,L4a.入力確定,view/v_type_tree_7.sql,v_type_tree_6/r_obj_child/v_type/v_field/v_conv/v_config,型ツリー深さ7(同型の構造),同上
+105,L4a.入力確定,view/v_type_tree_8.sql,v_type_tree_7/r_obj_child/v_type/v_field/v_conv/v_config,型ツリー深さ8(上限。dto_expand_depthで打ち切り),同上
+106,L4a.入力確定,view/v_collaborator.sql,v_target/v_field/v_type,依存先(final×PROJECT_TYPE)=モック対象,targetId/fieldName/refFqn/typeKind
+107,L4a.入力確定,view/v_method_context.sql,r_import/r_method,role(Javadoc)とimportの文脈,targetId/role/imports
+108,L4a.入力確定,view/v_branch.sql,r_case/r_catch/r_struct,分岐の一覧(網羅の目安。渡す先は未決事項1),targetId/controlKind/件数
+109,L3.ユニオン,view/u_type_tree.sql,v_type_tree_1〜8,深さ1〜8のUNION ALL(加工なし),inputKey/path/depth/convModel
+110,L3.ユニオン,view/u_input.sql,v_arg/v_field/u_type_tree,入力値の統合(引数・フィールド・DTO展開)。convModelと境界値を保持,inputKey/種別/convModel/境界値/state
+111,L4b.軸適用,view/v_axis_x.sql,quota/v_config/u_input/xrank/x,X軸の要素の絞り込み(型別の範囲×品質レベルの採用本数),inputKey/x_id/quality_id/orderNo
+112,L4b.軸適用,view/v_axis_x_element.sql,v_axis_x/r_x_edge,【廃止】v_axis_x に統合（採用された要素をそのまま供給）,inputKey/x_leaf_id/x_id
+113,L4b.軸適用,view/v_axis_y.sql,u_input/r_y_root/v_default_bound,Yルートの選び分け(スロット×convModel＋FILE)。根拠(確定/既定値/未解決),inputKey/y_id/basis/defMin/defMax
+114,L4b.軸適用,view/v_axis_z.sql,u_input/r_z_fixed/r_z_judge/zx/x,Z候補(z_kind付き)。要求するx_id(seedX)を付与,inputKey/z_id/z_kind/seedX
+115,L4b.軸適用,view/v_z_element.sql,v_axis_z/zx/x,確定型Zが要求する要素の供給(zxとx_idのみで結合。Z経路),inputKey/z_id/x_id/x_leaf_id
+116,L4b.軸適用,view/u_axis_input.sql,v_axis_x/v_z_element/v_axis_y/v_axis_z,X経路・Z経路・Y・ZをUNION ALL(加工なし。各ビューを1回だけ参照。u_x_elementを置き換え),inputKey/axis/mirrorId/origin/pair
+117,L4b.軸適用,view/v_axis_input.sql,u_axis_input,入力ごとのX/Y/Z候補を軸ごとに縦持ちで出す(直積を作らない)。同一x_idはZ経路を優先(集約),inputKey/axis/mirrorId/origin/pair/y_basis
+118,L4b.軸適用,view/v_case_no.sql,―,【廃止】CaseNoはAIが採番,―
+119,L6.エクスポート,view/ex_target.sql,v_target/v_harness/v_method_context,テスト対象1件,targetId/組み立て方/role
+120,L6.エクスポート,view/ex_input.sql,u_input/v_target,入力1件(型・境界値・null可否),inputKey/convModel/境界値/state
+121,L6.エクスポート,view/ex_input_tree.sql,u_input/v_target,DTO展開のノード1件(FIELDの境界値・null可否を含む。u_inputのtree行),inputKey/path/depth
+122,L6.エクスポート,view/ex_collaborator.sql,v_collaborator,モック対象1件,targetId/依存先
+123,L6.エクスポート,view/ex_mirror_candidate.sql,v_axis_input,軸ごとの候補(縦持ち)。ex_ai_inputとスナップショットの元,inputKey/axis/mirrorId/origin/pair/y_basis
+124,L6.エクスポート,view/ex_branch.sql,v_branch/v_target,分岐1件(未決事項1の結論次第),targetId/controlKind
+125,L6.エクスポート,view/ex_prompt_header.sql,v_config,品質レベル等のプロンプト用ヘッダ,quality_level/language
+126,L6.エクスポート,view/ex_data_instruction.sql,tdi,テストデータ指示のエクスポート(tdi(v_data_instructionの結果をimportTestSpec.shが投入した表)の素通し。本体・列の意味はv_data_instruction),CaseNo/dataId/値/validationMin・Max・Inclusive・Fraction
+127,L6.エクスポート,view/ex_ai_input.sql,v_axis_list/u_input/ex_target,テスト仕様生成AIへの入力(入力1件=1行。結合のみ),inputKey/xCandidateIds/yCandidateIds/zCandidateIds ほか
+128,L5.検証,view/ng_required.sql,spec_data,必須列の欠落,caseNo/欠落列
+129,L5.検証,view/ng_row.sql,spec_data,行の形式不正(CaseNo形式不正の検査は外す。CaseNoはSQLが採番するため),caseNo
+130,L5.検証,view/ng_target.sql,spec_data/snapt,存在しない対象の参照(スナップショット照合),caseNo/targetId
+131,L5.検証,view/ng_x.sql,spec_data/snapc,候補に無いx_idの使用(スナップショット照合。X経路・Z経路の両方を候補とみなす),caseNo/x_id
+132,L5.検証,view/ng_y.sql,spec_data/snapc,候補に無いy_idの使用(スナップショット照合),caseNo/y_id
+133,L5.検証,view/ng_z.sql,spec_data/snapc,候補に無いz_idの使用(スナップショット照合),caseNo/z_id
+134,L5.検証,view/ng_case_duplicate.sql,spec_data,同一条件のケース重複,caseNo
+135,L5.検証,view/ng_case_no_duplicate.sql,spec,【廃止】CaseNoはSQLが採番し主キーで一意のため不要。u_ngから外す。ファイルは削除の対象,caseNo
+136,L5.検証,view/ng_y_coverage.sql,snapc/spec_data,Y軸の網羅漏れ,targetId/y_id
+137,L5.検証,view/ng_generator_rule.sql,spec_data,データ生成規則との不整合,caseNo
+138,L5.検証,view/ng_generator_target.sql,spec_data/ex_data_instruction,生成対象の不整合,caseNo
+139,L5.検証,view/ng_bound_unresolved.sql,―,【廃止】未解決の境界は候補に残しAIに委ねる方針のため不要,―
+140,L5.検証,view/ng_z_kind.sql,spec_data/snapc,判断型Zの選択根拠欠落,caseNo/z_id
+141,L5.検証,view/ng_quota.sql,quota/v_config/spec_data/snapc/xrank,品質レベルの採用本数超過,targetId/件数
+142,L3.ユニオン,view/u_ng.sql,ng_*(19本),検証結果の統合(加工なし),検証名/件数/キー
+143,出力,select/s_ai_input.sql,ex_ai_input,AI入力のエクスポート,―
+144,出力,select/s_data_instruction.sql,ex_data_instruction,データ指示のエクスポート(CaseNo→dataIdの順),―
+145,出力,select/s_test_spec.sql,spec_data,テスト仕様書のエクスポート(spec_dataをそのまま出す。CaseNoを先頭に、要不要は備考の前。並びはCaseNoの順。3列と要不要は取込時に確定値で書き換えた値),―
+146,出力,select/s_validation.sql,u_ng,検証結果のエクスポート,―
+147,シェル,Shells/windows/importCleaner.sh,Cleaner CSV 5種,取込対象を5CSVへ変更,―
+148,シェル,Shells/windows/importMaster.sh,カタログ・マスタ 10種,カタログ・マスタの取込(オラクルのマスタ3種 oracle_vocabulary/oracle_observation_relation/oracle_stub_pattern を含む),―
+149,シェル,Shells/windows/setConfig.sh,config.json,ast_db_configへの投入。projectInfoFiles(AIに渡すプロジェクト情報のファイルの絶対パスの配列。READMEを含む。ユーザーが書く)をproject_info_filesとして投入。caseNoPrefixをCaseNoのシステムIDとして投入(caseNoSeparator/caseNoSerialDigits/caseNoStartは使わない),―
+150,シェル,Shells/windows/createViews.sh,view/*.sql,層順(L1→L2→L4a→L3→L4b→L6→L5)で作成。L4bの固定リストにv_case_judgment/v_oracle_effective/v_oracle_text/v_data_instructionを含む,―
+151,シェル,Shells/windows/dropViews.sh,view/*.sql,逆順で削除,―
+152,シェル,Shells/windows/exportAiInput.sh,s_ai_input.sql/snapshot_*.sql/ex_target/ex_collaborator/ex_excluded_input/ex_ai_oracle_input/sfc/mlc/flc/tlc/olc,スナップショットの固定(対象→候補→観測対象の候補)と、AI入力・対象・依存先・除外入力・観測対象の候補の出力。Cleanerの5表を全件取得のL1のビューからそのまま ai_ast/ に出力(Cleanerと同じファイル名)。packageTestSpecInput.shから呼ばれる,ai_input.csv/ai_target.csv/ai_collaborator.csv/ai_input_excluded.csv/ai_oracle_candidate.csv/ai_ast/*_cleaner.csv(5種)
+153,シェル,Shells/windows/exportDataInstruction.sh,s_data_instruction.sql/s_container_no_child.sql,データ指示と、要素の子行を出力しないコンテナの一覧の出力,test_data_instruction.csv/test_data_container_no_child.csv
+154,シェル,Shells/windows/generateTestSpecPrompt.sh,config.json/ex_prompt_header,【廃止】packageTestSpecInput.shに置き換え(どこからも呼ばれない),―
+155,シェル,Shells/windows/refreshValidation.sh,s_validation.sql/u_ng/s_oracle_override.sql/s_oracle_uniform.sql/s_oracle_guideline.sql,検証の再実行(スナップショットの有無を確認)と、オラクルの書き換えの記録・判定が同じ組の記録の出力、目安の判定だけのケースの件数の表示。importTestSpec.shから呼ばれる,test_spec_validation_ng.csv/test_spec_oracle_override.csv/test_spec_oracle_uniform.csv
+156,シェル,Shells/windows/resetAll.sh,全,初期化(dropViews→dropIndexes→dropTables→createTables→createIndexes→createViews→importMaster→importCleaner→setConfig),―
+157,drop,drop/drop_legacy_views.sql,―,【廃止】不要(ファイルを削除したビューは、DBを作り直して消す),―
+158,廃止,view/(旧51本),―,【廃止】旧設計のビュー,―
+159,L4a.入力確定,view/v_default_bound.sql,lang/v_config,アノテーションなし入力の既定の境界値(convModel×Yルート),convModel/root_id/defMin/defMax
+160,テーブル,create/create_test_spec_validation_inputs.sql,ex_mirror_candidate(snapshot_validation_candidates.sqlで投入),エクスポート時点の候補スナップショット(入力単位。TARGETの判定に使う),inputKey/axis/mirrorId/y_basis/exportedAt
+161,L1.全件取得,view/snapi.sql,test_spec_validation_inputs,全件取得(入力単位の候補スナップショット),全列
+162,L4b.軸適用,view/v_axis_list.sql,v_axis_input,入力ごとにX/Y/Zの候補を1行のリストへ連結(詳細文字列の組み立て),inputKey/xIds/xDetails/yIds/yDetails/zIds/zDetails
+163,L4a.入力確定,view/v_case_target.sql,spec_data/snapi,ケースが対象とする入力の判定(スナップショット照合),caseNo/inputKey/y_basis/y_min/y_max
+164,L2.特殊行,view/r_obj_reason.sql,olc,"型を確定できなかったノードの理由(typeStateがUNRESOLVED/PARSE_ERROR。(rootId,rawType)単位でDISTINCT)",rootId/rawType/unresolvedReason
+165,L6.エクスポート,view/ex_excluded_input.sql,u_input/ex_target/r_obj_reason,ai_input.csvに載らない入力(型を確定できない引数・型ツリーのノード)を理由付きで出力。出力: ai_input_excluded.csv,targetId/className/methodName/inputKey/inputKind/dataId/rawType/typeState/unresolvedReason
+166,シェル,Shells/windows/exportTestSpec.sh,s_test_spec.sql,テスト仕様書(spec_data)のCSV出力,test_spec_validation.csv
+167,L6.エクスポート,view/ex_container_no_child.sql,ex_data_instruction/u_input,Runtimeでは生成できないコンテナ(convModelがCOLLECTION/SET/MAPで、子行がex_data_instructionに出力されないもの)の一覧。ngではない。exportDataInstruction.shがs_container_no_child.sqlでtest_data_container_no_child.csvに出力する,caseNo/dataId/targetId/convModel/referenceType/missingChild/childState
+168,L5.検証,view/ng_data_instruction.sql,ex_data_instruction/u_input,データ指示がRuntimeで実行不能になる状態の検出(dataId重複・生成可能な子ノードがあるのに子行が欠落。コンテナはCOLLECTION/SET/MAP、TARGETのarray_length_null/array_length_emptyは対象外),caseNo/dataId/reason/detail
+169,削除,dml_delete/del_test_spec.sql,test_spec,test_specの全件削除(どのシェルからも呼ばれない),―
+170,シェル,Shells/windows/createTables.sh,create/create_*.sql,テーブルの作成,―
+171,シェル,Shells/windows/createIndexes.sh,create/index.sql/index_*.sql,インデックスの作成,―
+172,シェル,Shells/windows/dropTables.sh,drop/*.sql(drop_index.sqlを除く),テーブルの削除,―
+173,シェル,Shells/windows/dropIndexes.sh,drop/drop_index.sql,インデックスの削除,―
+174,シェル,Shells/windows/importTestSpec.sh,test_spec.csv/data_tmp_to_test_spec.sql/data_spec_to_test_spec_oracle.sql/data_spec_to_test_spec_data.sql/data_view_to_test_data_instruction.sql,テスト仕様書の取込(見出し28列とスナップショットの有無を確認。test_specをDELETE後に取込。AIのCaseNoは検査せず重複していてもそのまま取込。本体へ移すときにSQLが採番)。続けて3列をtest_spec_oracle_lineに分解。続けてtest_spec_dataへ投入して3列と要不要を確定値でUPDATEし、test_data_instructionへ投入。最後にrefreshValidation.shを実行,―
+175,シェル,Shells/windows/packageTestSpecInput.sh,exportAiInput.sh/Docs/10_DataMaster/Docs/20_Prompt/v_config(project_info_files),exportAiInput.shを実行し、プロンプト・鏡の原理の仕様とカタログ・品質の表・CaseNoの規則・オラクルのマスタ2種(語彙・組み合わせ。oracle/)・AI入力CSV5種・Cleanerの5表(ast/)・プロジェクト情報(project/ に一覧の順番を頭に付けた名前で内容を変えずにコピー。一覧が空またはファイルが無ければ警告を表示して続行)をアーカイブにまとめる。仕様書の書式(test-spec-format.md)は入れない。case_no_rule.mdへの差し込みはシステムID({{CASE_NO_PREFIX}})だけ,test_spec_generation_input.tar.gz
+176,シェル,Shells/windows/selectLanguage.sh,―,対象の言語を選ぶ関数(selectLanguage),SELECTED_TARGET_NAME/SELECTED_TARGET_DIRECTORY
+177,L4b.軸適用,view/v_mirror_candidate.sql,―,【廃止】v_axis_inputに置き換え(no.117),―
+178,L4b.軸適用,view/u_x_element.sql,―,【廃止】u_axis_inputに置き換え(no.116),―
+179,テーブル,create/create_oracle_vocabulary.sql,マスタCSV,オラクルの語彙(観測対象・関係・比較の相手の出どころ)。関係は反対の関係(opposite_id)を持つ,n/vocab_type/vocab_id/vocab_name/group_id/opposite_id/needs_second_run/needs_partner/requires_basis/ref_format/unit_test_use/memo
+180,テーブル,create/create_oracle_vocabulary_tmp.sql,CSV取込,取込用の一時表,全列TEXT
+181,テーブル,create/create_oracle_observation_relation.sql,マスタCSV,観測対象×関係の許される組み合わせ,n/observation_id/relation_id/memo
+182,テーブル,create/create_oracle_observation_relation_tmp.sql,CSV取込,取込用の一時表,全列TEXT
+183,テーブル,create/create_oracle_stub_pattern.sql,マスタCSV,スタブの生成パターン(応答の形S1・値S2・例外S3)。コード生成の工程で使う,n/dimension_id/pattern_id/pattern_name/memo
+184,テーブル,create/create_oracle_stub_pattern_tmp.sql,CSV取込,取込用の一時表,全列TEXT
+185,テーブル,create/create_test_spec_oracle_line.sql,test_spec,test_specの3列を1行ずつに分解したもの(AIが書いた値。UPDATEしない)。分解できない行はseq/vocabIdをNULL・parseOk=0で残す。主キー(CaseNo/columnKind/lineNo),CaseNo/columnKind(OBSERVATION/EXPECTED/FAILURE)/lineNo/seq/vocabId/rawLine/parseOk
+186,テーブル,create/create_test_spec_validation_oracle_candidates.sql,ex_oracle_candidate,エクスポート時点の観測対象の候補スナップショット(対象単位),targetId/observationId/exportedAt
+187,取込,dml_insert/data_tmp_to_oracle_vocabulary.sql,oracle_vocabulary_tmp,マスタ移送,―
+188,取込,dml_insert/data_tmp_to_oracle_observation_relation.sql,oracle_observation_relation_tmp,マスタ移送,―
+189,取込,dml_insert/data_tmp_to_oracle_stub_pattern.sql,oracle_stub_pattern_tmp,マスタ移送,―
+190,取込,dml_insert/data_spec_to_test_spec_oracle.sql,r_spec_case,3列(Observation/Expected/FailureDiscrimination)を改行で分解しtest_spec_oracle_lineへ投入(DELETE後INSERT)。CRを除き、空行と-だけのセルは行を作らない。文字列の分解はこの1か所だけ。CaseNoはr_spec_caseのCaseNoを使う,―
+191,取込,dml_insert/snapshot_validation_oracle_candidates.sql,ex_oracle_candidate,エクスポート時に観測対象の候補を固定(DELETE後INSERT),―
+192,L1.全件取得,view/ovoc.sql,oracle_vocabulary,全件取得,全列
+193,L1.全件取得,view/oobsrel.sql,oracle_observation_relation,全件取得,全列
+194,L1.全件取得,view/ostub.sql,oracle_stub_pattern,全件取得,全列
+195,L1.全件取得,view/sorl.sql,test_spec_oracle_line,全件取得(3列の分解結果),全列
+196,L1.全件取得,view/snapo.sql,test_spec_validation_oracle_candidates,全件取得(観測対象の候補スナップショット),全列
+197,L2.特殊行,view/r_ovoc_observation.sql,ovoc,vocab_type='OBSERVATION',vocab_id/unit_test_use
+198,L2.特殊行,view/r_ovoc_relation.sql,ovoc,vocab_type='RELATION',vocab_id/opposite_id
+199,L4a.入力確定,view/v_oracle_observation.sql,v_target/v_collaborator/r_ovoc_observation,対象ごとの観測対象の候補(縦持ち)。メソッドの形からあり得ないものだけ除く(戻り値系は非void・非コンストラクタ。instance_creationはコンストラクタ。依存先系はv_collaboratorがある対象)。unit_test_useがUSE以外は除く,targetId/observationId
+200,L4a.入力確定,view/v_oracle_list.sql,v_oracle_observation,対象ごとに観測対象の候補を1行のリストへ連結(区切り' / '。マスタのn順),targetId/observationCandidateIds
+201,L4a.入力確定,view/v_oracle_judgment.sql,sorl/spec_data,AIが書いた判定。sorlの分解できた行を(CaseNo/seq)ごとに観測対象・Expectedの関係・FAILの関係の1行に組み直す,caseNo/targetId/seq/observationId/expectedRelationId/failureRelationId
+202,L4b.軸適用,view/v_case_judgment.sql,spec_data/v_case_target/u_input/y,ケースの判定(異常/正常/不明)と根拠。規則はプロンプトの表8-4(入力ごと)・8.9.2(ケース)と同じ,caseNo/targetId/judgment/basis
+203,L4b.軸適用,view/v_oracle_effective.sql,v_oracle_judgment/v_case_judgment/r_ovoc_relation,判定の確定値。異常→input_rejection/occurs/not_occurs、正常→input_rejection/not_occurs/occurs をSQLが確定(FAILはopposite_id)。AIのinput_rejectionの行は最小seqを置換・残りを除外・無ければ最大seq+1で追加。それ以外はAIの値(ただしFAILはExpectedのopposite_idに置き換え、違えばFAIL修正),caseNo/targetId/seq/observationId/expectedRelationId/failureRelationId/decidedBy/changeKind/aiExpectedRelationId/aiFailureRelationId/basis
+204,L4b.軸適用,view/v_oracle_text.sql,v_oracle_effective,確定値から3列の文字列(「n. ID」の改行区切り。seq順。除外の行は含めない)を組み直す。要不要(判定がすべてSQLの確定なら要、AIの判定が1つでもあれば不明)も出す,caseNo/Observation/Expected/FailureDiscrimination/要不要
+205,L6.エクスポート,view/ex_oracle_candidate.sql,v_oracle_observation,観測対象の候補(縦持ち)。スナップショットの元,targetId/observationId
+206,L6.エクスポート,view/ex_ai_oracle_input.sql,v_oracle_list,テスト仕様生成AIへの観測対象の候補(対象1件=1行)。出力: ai_oracle_candidate.csv,targetId/observationCandidateIds
+207,L6.エクスポート,view/ex_oracle_override.sql,v_oracle_effective,書き換えの記録(changeKindが置換/追加/除外/FAIL修正の行)。ngではない。出力: test_spec_oracle_override.csv,caseNo/targetId/seq/changeKind/AIの値/SQLの値/basis
+208,L6.エクスポート,view/ex_test_spec_oracle.sql,v_oracle_text,仕様書の書き出し用の3列と要不要(確定値。data_spec_to_test_spec_data.sqlがtest_spec_dataのUPDATEに使う),caseNo/Observation/Expected/FailureDiscrimination/要不要
+209,L5.検証,view/ng_oracle_format.sql,sorl,3列の書式不正(分解できない行・同じ列のseq重複・seqが1から連続しない・3列のseqの集合が不一致),caseNo/detail
+210,L5.検証,view/ng_oracle_vocab.sql,sorl/ovoc,マスタに無いID・列に合わない種類のID・unit_test_useがUSEでない観測対象,caseNo/detail
+211,L5.検証,view/ng_oracle_candidate.sql,v_oracle_judgment/snapo/oobsrel,候補(スナップショット)に無い観測対象・組み合わせのマスタで許されない(観測対象/関係),caseNo/targetId/detail
+212,L5.検証,view/ng_oracle_fd.sql,v_oracle_judgment/r_ovoc_relation,FAILの関係がExpectedの関係のopposite_idと不一致,caseNo/detail
+213,L5.検証,view/ng_oracle_rule.sql,spec_data/v_oracle_judgment,判定が1つも無いケース(R3)・判定がreturn_type_propertyだけのケース,caseNo/detail
+214,出力,select/s_oracle_override.sql,ex_oracle_override,書き換えの記録のエクスポート,―
+215,L2.特殊行,view/r_spec_case.sql,spec,テスト仕様書にCaseNoを連結して付ける(同じ行の列の連結のみ。結合しない)。結果はdata_spec_to_test_spec_data.sqlがtest_spec_dataへ投入し、CaseNoを使うビューはそのL1(spec_data)を参照する,CaseNo({CaseNo_SystemId}_{R1..R4}-{F1..F4}-{M1..M4}-{C1..C4}_{S1S2})/specの全列
+216,L4b.軸適用,view/v_data_instruction.sql,spec_data/u_input/v_case_target/r_y_root/v_type/r_enum,テストデータ指示の本体(ケース×入力ノード。TARGETはv_case_targetが決定。境界値はTARGETでYを持つ行はケースのYのルートに合わせ、ほかはconvModelで選ぶ。@Digitsの下限は-。inclusiveは値の範囲のときだけ。u_inputは1回だけ参照),CaseNo/dataId/値/validationMin・Max・Inclusive・Fraction
+217,出力,select/s_container_no_child.sql,ex_container_no_child,要素の子行を出力しないコンテナの一覧のエクスポート(caseNo→dataIdの順。コード生成のAIに渡す),―
+218,L5.検証,view/ng_oracle_conflict.sql,v_oracle_judgment,同じケースの例外の判定が両立しない(発生する(occurs/occurs_class)と発生しない(not_occurs)が並ぶ、発生するが2件以上),caseNo/targetId/detail
+219,L4a.入力確定,view/v_oracle_uniform.sql,spec_data,null・空と通常の値、境界の内側と外側の組で、同じ対象のケースの3列(Observation/Expected)が同じもの(ngではない記録),pairKind/targetId/caseNoA/caseNoB/countA/countB/Observation/Expected
+220,L6.エクスポート,view/ex_oracle_uniform.sql,v_oracle_uniform,判定が同じ組の記録(素通し),pairKind/targetId/caseNoA/caseNoB/countA/countB/Observation/Expected
+221,出力,select/s_oracle_uniform.sql,ex_oracle_uniform,判定が同じ組の記録のエクスポート(refreshValidation.sh),test_spec_oracle_uniform.csv
+222,出力,select/s_oracle_guideline.sql,spec_data,3列が目安の判定だけのケースの件数と全体の件数(refreshValidation.shが表示するだけ),guidelineOnly/total
+223,テーブル,create/create_test_spec_data.sql,r_spec_case(data_spec_to_test_spec_data.sqlで投入),CaseNoを連結した形のテスト仕様書(列の型・既定値はtest_specと同じ。主キーCaseNo)。3列と要不要は取込時に確定値で書き換える,CaseNo/targetId/大分類〜想定結果判断基準・判断手順/Observation/Expected/FailureDiscrimination/generatorTarget/generatorRule/予定日〜再実施テスト仕様書ファイル名ないしファイルパス/要不要/備考
+224,テーブル,create/create_test_data_instruction.sql,v_data_instruction(data_view_to_test_data_instruction.sqlで投入),テストデータ指示(列はex_data_instructionと同じ。(CaseNo/dataId)の重複はng_data_instructionで検出するため主キーなし),CaseNo/dataId/値/validationMin・Max・Inclusive・Fraction
+225,取込,dml_insert/data_spec_to_test_spec_data.sql,r_spec_case/ex_test_spec_oracle,r_spec_caseをtest_spec_dataへ投入(DELETE後INSERT)。続けて3列と要不要を確定値でUPDATE(要不要は判定がすべてSQLの確定なら要、それ以外は不明。確定値は一時表に1回だけ計算),―
+226,取込,dml_insert/data_view_to_test_data_instruction.sql,v_data_instruction,v_data_instructionの結果をtest_data_instructionへ投入(DELETE後INSERT),―
+227,L1.全件取得,view/spec_data.sql,test_spec_data,全件取得,全列
+228,L1.全件取得,view/tdi.sql,test_data_instruction,全件取得,全列

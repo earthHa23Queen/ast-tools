@@ -11,13 +11,17 @@ public record TestDataEvidence(
         String mirrorZ,
         String validationMin,
         String validationMax,
+        String validationMinInclusive,
+        String validationMaxInclusive,
+        String validationFraction,
         boolean nullable,
         String referenceType,
         int elementIndex,
         ValueState valueState,
         String actualValue,
         int actualLength,
-        TestDataMode runMode
+        TestDataMode runMode,
+        String reason
 ) {
     public TestDataEvidenceKey key() {
         return new TestDataEvidenceKey(caseNo, dataId, elementIndex);
@@ -29,6 +33,8 @@ public record TestDataEvidence(
             case EMPTY -> GeneratedValue.emptyValue();
             case VALUE -> GeneratedValue.value(actualValue);
             case NO_VALUE -> GeneratedValue.noValue();
+            case UNREPRESENTABLE -> new GeneratedValue(ValueState.UNREPRESENTABLE, actualValue == null ? "" : actualValue);
+            case BLOCKED -> new GeneratedValue(ValueState.BLOCKED, actualValue == null ? "" : actualValue);
         };
     }
 }

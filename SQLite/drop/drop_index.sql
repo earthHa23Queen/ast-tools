@@ -1,40 +1,86 @@
 -- ============================================================
--- test_spec
+-- drop_index
+--
+-- create/index.sql で作成したインデックスを削除する。
+-- 索引名は index.sql と1対1で対応させること
+-- （追加・改名した場合は、こちらも必ず更新する）。
+--
+-- テーブルを DROP すれば付随するインデックスも消えるが、
+-- 索引だけを張り直したい場合のために個別の削除を用意する。
 -- ============================================================
 
-DROP INDEX IF EXISTS idx_test_spec_target_id;
+-- ------------------------------------------------------------
+-- source_file_level_cleaner
+-- ------------------------------------------------------------
+DROP INDEX IF EXISTS idx_sfc_file;
+DROP INDEX IF EXISTS idx_sfc_class;
+DROP INDEX IF EXISTS idx_sfc_import;
 
-DROP INDEX IF EXISTS idx_test_spec_target_x;
+-- ------------------------------------------------------------
+-- method_level_cleaner
+-- ------------------------------------------------------------
+DROP INDEX IF EXISTS idx_mlc_kind;
+DROP INDEX IF EXISTS idx_mlc_method;
+DROP INDEX IF EXISTS idx_mlc_coord;
+DROP INDEX IF EXISTS idx_mlc_type;
 
-DROP INDEX IF EXISTS idx_test_spec_target_y;
+-- ------------------------------------------------------------
+-- field_level_cleaner
+-- ------------------------------------------------------------
+DROP INDEX IF EXISTS idx_flc_kind;
+DROP INDEX IF EXISTS idx_flc_param;
+DROP INDEX IF EXISTS idx_flc_field;
+DROP INDEX IF EXISTS idx_flc_root;
 
-DROP INDEX IF EXISTS idx_test_spec_target_z;
+-- ------------------------------------------------------------
+-- type_level_cleaner
+-- ------------------------------------------------------------
+DROP INDEX IF EXISTS idx_tlc_fqn;
+DROP INDEX IF EXISTS idx_tlc_name;
+DROP INDEX IF EXISTS idx_tlc_ref;
 
-DROP INDEX IF EXISTS idx_test_spec_case_no;
+-- ------------------------------------------------------------
+-- object_level_cleaner
+-- ------------------------------------------------------------
+DROP INDEX IF EXISTS idx_olc_root;
+DROP INDEX IF EXISTS idx_olc_parent;
+DROP INDEX IF EXISTS idx_olc_node;
+DROP INDEX IF EXISTS idx_olc_owner;
+DROP INDEX IF EXISTS idx_olc_typefqn;
 
-DROP INDEX IF EXISTS idx_test_spec_logical_case;
+-- ------------------------------------------------------------
+-- カタログ
+-- ------------------------------------------------------------
+DROP INDEX IF EXISTS idx_x_leaf;
+DROP INDEX IF EXISTS idx_x_edge;
+DROP INDEX IF EXISTS idx_x_id;
+DROP INDEX IF EXISTS idx_y_root;
+DROP INDEX IF EXISTS idx_z_kind;
+
+-- ------------------------------------------------------------
+-- マスタ
+-- ------------------------------------------------------------
+DROP INDEX IF EXISTS idx_lang_model;
+DROP INDEX IF EXISTS idx_xrank;
+DROP INDEX IF EXISTS idx_quota;
+DROP INDEX IF EXISTS idx_zx;
+
+-- ------------------------------------------------------------
+-- オラクルのマスタ
+-- ------------------------------------------------------------
+DROP INDEX IF EXISTS idx_ovoc_id;
+DROP INDEX IF EXISTS idx_ovoc_type;
+DROP INDEX IF EXISTS idx_oobsrel;
+
+-- ------------------------------------------------------------
+-- テスト仕様書・スナップショット
+-- ------------------------------------------------------------
+DROP INDEX IF EXISTS idx_spec_target;
+DROP INDEX IF EXISTS idx_spec_axis;
+DROP INDEX IF EXISTS idx_snapc_axis;
+DROP INDEX IF EXISTS idx_snapi_target;
 
 
--- ============================================================
--- test_spec_validation_candidates
--- ============================================================
-
-DROP INDEX IF EXISTS idx_test_spec_validation_candidates_axis;
-
-
--- ============================================================
--- test_spec_validation_targets
--- ============================================================
-
--- targetId PRIMARY KEY による自動INDEXはDROP対象外。
-
-DROP INDEX IF EXISTS idx_test_spec_validation_candidates_axis;
-DROP INDEX IF EXISTS idx_args_data_method;
-DROP INDEX IF EXISTS idx_args_data_object_root_id;
-DROP INDEX IF EXISTS idx_object_data_parent_object_id;
-DROP INDEX IF EXISTS idx_dto_data_dto_name;
-DROP INDEX IF EXISTS idx_field_data_dto_field;
-DROP INDEX IF EXISTS idx_field_data_object_root_id;
-DROP INDEX IF EXISTS idx_enum_data_name_index;
-DROP INDEX IF EXISTS idx_lang_data_models_language_model;
-DROP INDEX IF EXISTS idx_return_data_method;
+DROP INDEX IF EXISTS idx_spec_data_target;
+DROP INDEX IF EXISTS idx_spec_data_axis;
+DROP INDEX IF EXISTS idx_tdi_case_data;

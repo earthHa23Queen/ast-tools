@@ -1,0 +1,57 @@
+{
+  "_comment": "言語固有のアノテーションを、言語非依存のスロットへ対応づける表。slot は VALUE_MIN / VALUE_MAX / LENGTH_MIN / LENGTH_MAX / SIZE_MIN / SIZE_MAX / DIGITS_INTEGER / DIGITS_FRACTION。annotation は単純名で照合し、fqn を書いた場合は完全修飾名で照合する。",
+
+  "slots": [
+    { "annotation": "Min", "attribute": "value", "slot": "VALUE_MIN" },
+    { "annotation": "Max", "attribute": "value", "slot": "VALUE_MAX" },
+    { "annotation": "DecimalMin", "attribute": "value", "slot": "VALUE_MIN" },
+    { "annotation": "DecimalMax", "attribute": "value", "slot": "VALUE_MAX" },
+    { "annotation": "Positive", "slot": "VALUE_MIN", "fixedValue": "0", "inclusive": false },
+    { "annotation": "PositiveOrZero", "slot": "VALUE_MIN", "fixedValue": "0", "inclusive": true },
+    { "annotation": "Negative", "slot": "VALUE_MAX", "fixedValue": "0", "inclusive": false },
+    { "annotation": "NegativeOrZero", "slot": "VALUE_MAX", "fixedValue": "0", "inclusive": true },
+    { "annotation": "Range", "attribute": "min", "slot": "VALUE_MIN" },
+    { "annotation": "Range", "attribute": "max", "slot": "VALUE_MAX" },
+
+    { "annotation": "Size", "attribute": "min", "slot": "SIZE_MIN" },
+    { "annotation": "Size", "attribute": "max", "slot": "SIZE_MAX" },
+    { "annotation": "Length", "attribute": "min", "slot": "LENGTH_MIN" },
+    { "annotation": "Length", "attribute": "max", "slot": "LENGTH_MAX" },
+
+    { "annotation": "Digits", "attribute": "integer", "slot": "DIGITS_INTEGER" },
+    { "annotation": "Digits", "attribute": "fraction", "slot": "DIGITS_FRACTION" }
+  ],
+
+  "nullRules": [
+    { "annotation": "NotNull", "rule": "null禁止" },
+    { "annotation": "NotEmpty", "rule": "空禁止" },
+    { "annotation": "NotBlank", "rule": "空白禁止" },
+    { "annotation": "NonNull", "rule": "null禁止" },
+    { "annotation": "Nonnull", "rule": "null禁止" },
+    { "annotation": "Nullable", "rule": "null可" }
+  ],
+
+  "inclusiveAttributes": [
+    { "annotation": "DecimalMin", "attribute": "inclusive" },
+    { "annotation": "DecimalMax", "attribute": "inclusive" }
+  ],
+
+  "bindingAttributes": [
+    { "annotation": "RequestParam", "attribute": "required", "column": "BIND_REQUIRED" },
+    { "annotation": "RequestParam", "attribute": "defaultValue", "column": "BIND_DEFAULT_VALUE" },
+    { "annotation": "RequestHeader", "attribute": "required", "column": "BIND_REQUIRED" },
+    { "annotation": "RequestHeader", "attribute": "defaultValue", "column": "BIND_DEFAULT_VALUE" },
+    { "annotation": "PathVariable", "attribute": "required", "column": "BIND_REQUIRED" }
+  ],
+
+  "knownConstants": {
+    "Integer.MAX_VALUE": "2147483647",
+    "Integer.MIN_VALUE": "-2147483648",
+    "Long.MAX_VALUE": "9223372036854775807",
+    "Long.MIN_VALUE": "-9223372036854775808",
+    "Short.MAX_VALUE": "32767",
+    "Short.MIN_VALUE": "-32768",
+    "Byte.MAX_VALUE": "127",
+    "Byte.MIN_VALUE": "-128"
+  }
+}

@@ -1,72 +1,117 @@
-﻿n,category_id,group_id,z_type,z_name,z_id,variants
-1,primitives,Nothing,primitives,"""基本データ型""",Nothing,Nothing
-2,primitives,string_concepts,string_concepts,"""文字列概念""",Nothing,Nothing
-3,primitives,string_concepts,unified_width,"""幅の統一性""",half-width_only,半角のみ
-4,primitives,string_concepts,unified_width,"""幅の統一性""",full-width_only,全角のみ
-5,primitives,string_concepts,unified_type,"""文字種の統一性""",letters_only,英字のみ
-6,primitives,string_concepts,unified_type,"""文字種の統一性""",numbers_only,数字のみ
-7,primitives,string_concepts,unified_type,"""文字種の統一性""",symbols_only,記号のみ
-8,primitives,string_concepts,mixed_pattern,"""混合パターン""",mixed_half-width_and_full-width,半角全角混合
-9,primitives,string_concepts,mixed_pattern,"""混合パターン""",alphanumeric_mix,英数混合
-10,primitives,string_concepts,mixed_pattern,"""混合パターン""",chaotic_mix,カオス混合
-11,primitives,numeric_concepts,numeric_concepts,"""数値概念""",Nothing,Nothing
-12,primitives,numeric_concepts,values,"""値の性質 (Integer型)""",integer_positive,整数-正
-13,primitives,numeric_concepts,values,"""値の性質 (Integer型)""",integer_negative,整数-負
-14,primitives,numeric_concepts,values,"""値の性質 (Integer型)""",integer_zero,整数-ゼロ
-15,primitives,numeric_concepts,values,"""値の性質 (Decimal型)""",decimal_positive,小数-正
-16,primitives,numeric_concepts,values,"""値の性質 (Decimal型)""",decimal_negative,小数-負
-17,primitives,numeric_concepts,values,"""値の性質 (Decimal型)""",decimal_repeating,小数-循環小数
-18,primitives,numeric_concepts,representations,"""表記の性質 (String型)""",zero-padding_enabled,ゼロ埋め-有
-19,primitives,numeric_concepts,representations,"""表記の性質 (String型)""",zero-padding_disabled,ゼロ埋め-無
-20,primitives,numeric_concepts,representations,"""表記の性質 (String型)""",sign_indication_plus_sign_included,符号明記-プラス付き
-21,primitives,numeric_concepts,representations,"""表記の性質 (String型)""",sign_indication_minus_sign_included,符号明記-マイナス付き
-22,primitives,numeric_concepts,representations,"""表記の性質 (String型)""",exponential_notation,指数表記
-23,primitives,numeric_concepts,representations,"""表記の性質 (String型)""",comma-separated,カンマ区切り
-24,structured,Nothing,structured,"""構造化データ・フォーマット""",Nothing,Nothing
-25,structured,datetime,datetime,"""日付・時刻""",Nothing,Nothing
-26,structured,datetime,logical_validity,"""論理的妥当性""",valid_value,存在する値
-27,structured,datetime,logical_validity,"""論理的妥当性""",invalid_value,存在しない値
-28,structured,datetime,logical_validity,"""論理的妥当性""",leap_year,うるう年
-29,structured,datetime,system_range,"""システム範囲""",within_valid_range,有効範囲内
-30,structured,datetime,system_range,"""システム範囲""",out_of_range,範囲外(1900年以前等)
-31,structured,datetime,datetime_format,"""表記フォーマット""",zero_padded,ゼロ埋め-有
-32,structured,datetime,datetime_format,"""表記フォーマット""",not_zero_padded,ゼロ埋め-無
-33,structured,datetime,datetime_format,"""表記フォーマット""",with_time_zone,タイムゾーン-有
-34,structured,datetime,datetime_format,"""表記フォーマット""",without_time_zone,タイムゾーン-無
-35,structured,datetime,serial_values,"""シリアル値""",unix_timestamp__seconds,Unix Timestamp-秒
-36,structured,datetime,serial_values,"""シリアル値""",unix_timestamp__milliseconds,Unix Timestamp-ミリ秒
-37,structured,datetime,serial_values,"""シリアル値""",unix_timestamp__negative,Unix Timestamp-マイナス
-38,structured,datetime,serial_values,"""シリアル値""",unix_timestamp__32_bit_boundary,Unix Timestamp-32bit境界
-39,structured,datetime,serial_values,"""シリアル値""",excel_serial__integer,Excel Serial-整数
-40,structured,datetime,serial_values,"""シリアル値""",excel_serial__decimal,Excel Serial-小数
-41,structured,datetime,serial_values,"""シリアル値""",excel_serial__negative,Excel Serial-負
-42,structured,datetime,serial_values,"""シリアル値""",excel_serial__feb_29_1900_bug,Excel Serial-1900年2月29日バグ
-43,structured,fixed_format,fixed_format,"""固定フォーマット""",Nothing,Nothing
-44,structured,fixed_format,email,"""メールアドレス""",half-width@,@半角
-45,structured,fixed_format,email,"""メールアドレス""",full-width@,@全角
-46,structured,fixed_format,email,"""メールアドレス""",invalid_domain,ドメイン不備
-47,structured,fixed_format,phone,"""電話番号""",with_hyphen,ハイフン-有
-48,structured,fixed_format,phone,"""電話番号""",without_hyphen,ハイフン-無
-49,structured,fixed_format,phone,"""電話番号""",insufficient_length,桁数不足
-50,structured,fixed_format,postal,"""郵便番号""",with_hyphen,ハイフン-有
-51,structured,fixed_format,postal,"""郵便番号""",without_hyphen,ハイフン-無
-52,structured,enum,enum,"""選択肢・コード""",Nothing,Nothing
-53,structured,enum,code_validity,"""コード値妥当性""",within_definition,定義内
-54,structured,enum,code_validity,"""コード値妥当性""",outside_the_definition,定義外
-55,technical,Nothing,technical,"""特殊・技術的パターン""",Nothing,Nothing
-56,technical,special_chars,special_chars,"""特殊文字・空白""",space,空白
-57,technical,special_chars,special_chars,"""特殊文字・空白""",line_break_code_crlf,改行コード-CRLF
-58,technical,special_chars,special_chars,"""特殊文字・空白""",line_break_code_lf,改行コード-LF
-59,technical,special_chars,special_chars,"""特殊文字・空白""",tab,タブ
-60,technical,special_chars,special_chars,"""特殊文字・空白""",control_character_null,制御文字(NULL)
-61,technical,encoding,encoding,"""マッピング・エンコード""",surrogate_pair,サロゲートペア
-62,technical,encoding,encoding,"""マッピング・エンコード""",environment-dependent_character,環境依存文字
-63,technical,encoding,encoding,"""マッピング・エンコード""",character_with_mapping_differences,マッピング差異文字
-64,technical,injection,injection,"""インジェクション攻撃""",sql,SQL
-65,technical,injection,injection,"""インジェクション攻撃""",os_command,OSコマンド
-66,technical,injection,injection,"""インジェクション攻撃""",html/script,HTML/Script
-67,technical,injection,injection,"""インジェクション攻撃""",mathematical_formula,数式(=1+1)
-68,technical,error_values,error_values,"""エラー値・Null""",db_null,DB_NULL
-69,technical,error_values,error_values,"""エラー値・Null""",null,null
-70,technical,error_values,error_values,"""エラー値・Null""",empty,Empty
-71,technical,error_values,error_values,"""エラー値・Null""",undefined,Undefined
+﻿n,category_id,group_id,z_type,z_name,z_id,z_kind,variants
+1,primitives,Nothing,primitives,"""基本データ型""",Nothing,Nothing,Nothing
+2,primitives,string_concepts,unified_width,"""幅の統一性""",half-width_only,確定型,半角のみ
+3,primitives,string_concepts,unified_width,"""幅の統一性""",full-width_only,確定型,全角のみ
+4,primitives,string_concepts,unified_type,"""文字種の統一性""",letters_only,確定型,英字のみ
+5,primitives,string_concepts,unified_type,"""文字種の統一性""",numbers_only,確定型,数字のみ
+6,primitives,string_concepts,unified_type,"""文字種の統一性""",symbols_only,確定型,記号のみ
+7,primitives,string_concepts,mixed_pattern,"""混合パターン""",mixed_half-width_and_full-width,確定型,半角全角混合
+8,primitives,string_concepts,mixed_pattern,"""混合パターン""",alphanumeric_mix,確定型,英数混合
+9,primitives,string_concepts,mixed_pattern,"""混合パターン""",chaotic_mix,確定型,カオス混合
+10,primitives,numeric_concepts,values,"""値の性質 (Integer型)""",integer_positive,確定型,整数-正
+11,primitives,numeric_concepts,values,"""値の性質 (Integer型)""",integer_negative,確定型,整数-負
+12,primitives,numeric_concepts,values,"""値の性質 (Integer型)""",integer_zero,確定型,整数-ゼロ
+13,primitives,numeric_concepts,values,"""値の性質 (Decimal型)""",decimal_positive,確定型,小数-正
+14,primitives,numeric_concepts,values,"""値の性質 (Decimal型)""",decimal_negative,確定型,小数-負
+15,primitives,numeric_concepts,values,"""値の性質 (Decimal型)""",decimal_repeating,確定型,小数-循環小数
+16,primitives,numeric_concepts,representations,"""表記の性質 (String型)""",zero-padding_enabled,確定型,ゼロ埋め-有
+17,primitives,numeric_concepts,representations,"""表記の性質 (String型)""",zero-padding_disabled,確定型,ゼロ埋め-無
+18,primitives,numeric_concepts,representations,"""表記の性質 (String型)""",sign_indication_plus_sign_included,確定型,符号明記-プラス付き
+19,primitives,numeric_concepts,representations,"""表記の性質 (String型)""",sign_indication_minus_sign_included,確定型,符号明記-マイナス付き
+20,primitives,numeric_concepts,representations,"""表記の性質 (String型)""",exponential_notation,確定型,指数表記
+21,primitives,numeric_concepts,representations,"""表記の性質 (String型)""",comma-separated,確定型,カンマ区切り
+22,structured,Nothing,structured,"""構造化データ・フォーマット""",Nothing,Nothing,Nothing
+23,structured,datetime,datetime,"""日付・時刻""",Nothing,Nothing,Nothing
+24,structured,datetime,logical_validity,"""論理的妥当性""",valid_value,確定型,存在する値
+25,structured,datetime,logical_validity,"""論理的妥当性""",invalid_value,確定型,存在しない値
+26,structured,datetime,logical_validity,"""論理的妥当性""",leap_year,確定型,うるう年
+27,structured,datetime,system_range,"""システム範囲""",within_valid_range,確定型,有効範囲内
+28,structured,datetime,system_range,"""システム範囲""",out_of_range,確定型,範囲外(1900年以前等)
+29,structured,datetime,datetime_format,"""表記フォーマット""",zero_padded,確定型,ゼロ埋め-有
+30,structured,datetime,datetime_format,"""表記フォーマット""",not_zero_padded,確定型,ゼロ埋め-無
+31,structured,datetime,datetime_format,"""表記フォーマット""",with_time_zone,確定型,タイムゾーン-有
+32,structured,datetime,datetime_format,"""表記フォーマット""",without_time_zone,確定型,タイムゾーン-無
+33,structured,datetime,serial_values,"""シリアル値""",unix_timestamp__seconds,確定型,Unix Timestamp-秒
+34,structured,datetime,serial_values,"""シリアル値""",unix_timestamp__milliseconds,確定型,Unix Timestamp-ミリ秒
+35,structured,datetime,serial_values,"""シリアル値""",unix_timestamp__negative,確定型,Unix Timestamp-マイナス
+36,structured,datetime,serial_values,"""シリアル値""",unix_timestamp__32_bit_boundary,確定型,Unix Timestamp-32bit境界
+37,structured,datetime,serial_values,"""シリアル値""",excel_serial__integer,確定型,Excel Serial-整数
+38,structured,datetime,serial_values,"""シリアル値""",excel_serial__decimal,確定型,Excel Serial-小数
+39,structured,datetime,serial_values,"""シリアル値""",excel_serial__negative,確定型,Excel Serial-負
+40,structured,datetime,serial_values,"""シリアル値""",excel_serial__feb_29_1900_bug,確定型,Excel Serial-1900年2月29日バグ
+41,structured,fixed_format,fixed_format,"""固定フォーマット""",Nothing,Nothing,Nothing
+42,structured,fixed_format,email,"""メールアドレス""",half-width@,判断型,@半角
+43,structured,fixed_format,email,"""メールアドレス""",full-width@,判断型,@全角
+44,structured,fixed_format,email,"""メールアドレス""",invalid_domain,判断型,ドメイン不備
+45,structured,fixed_format,phone,"""電話番号""",phone_with_hyphen,判断型,ハイフン-有
+46,structured,fixed_format,phone,"""電話番号""",phone_without_hyphen,判断型,ハイフン-無
+47,structured,fixed_format,phone,"""電話番号""",insufficient_length,判断型,桁数不足
+48,structured,fixed_format,postal,"""郵便番号""",postal_with_hyphen,判断型,ハイフン-有
+49,structured,fixed_format,postal,"""郵便番号""",postal_without_hyphen,判断型,ハイフン-無
+50,structured,enum,enum,"""選択肢・コード""",Nothing,Nothing,Nothing
+51,structured,enum,code_validity,"""コード値妥当性""",within_definition,確定型,定義内
+52,structured,enum,code_validity,"""コード値妥当性""",outside_the_definition,確定型,定義外
+53,technical,Nothing,technical,"""特殊・技術的パターン""",Nothing,確定型,Nothing
+54,technical,special_chars,special_chars,"""特殊文字・空白""",space,確定型,空白
+55,technical,special_chars,special_chars,"""特殊文字・空白""",control_character_null,確定型,制御文字(NULL)
+56,technical,encoding,encoding,"""マッピング・エンコード""",surrogate_pair,確定型,サロゲートペア
+57,technical,encoding,encoding,"""マッピング・エンコード""",environment-dependent_character,確定型,環境依存文字
+58,technical,encoding,encoding,"""マッピング・エンコード""",character_with_mapping_differences,確定型,マッピング差異文字
+59,technical,injection,injection,"""インジェクション攻撃""",sql,判断型,SQL
+60,technical,injection,injection,"""インジェクション攻撃""",os_command,判断型,OSコマンド
+61,technical,injection,injection,"""インジェクション攻撃""",html/script,判断型,HTML/Script
+62,technical,injection,injection,"""インジェクション攻撃""",mathematical_formula,判断型,数式(=1+1)
+63,technical,error_values,error_values,"""エラー値・Null""",db_null,確定型,DB_NULL
+64,technical,error_values,error_values,"""エラー値・Null""",null,確定型,null
+65,technical,error_values,error_values,"""エラー値・Null""",empty,確定型,Empty
+66,technical,error_values,error_values,"""エラー値・Null""",undefined,確定型,Undefined
+67,filetype,Nothing,filetype,"""ファイル""",Nothing,Nothing,Nothing
+68,filetype,filedata_integrity,unified_type,"""ファイルデータの整合性""",filedata_letters_only,確定型,ファイルデータで使用する文字種が英字のみ
+69,filetype,filedata_integrity,unified_type,"""ファイルデータの整合性""",filedata_numbers_only,確定型,ファイルデータで使用する文字種が数字のみ
+70,filetype,filedata_integrity,unified_type,"""ファイルデータの整合性""",filedata_symbols_only,確定型,ファイルデータで使用する文字種が記号のみ
+71,filetype,filedata_integrity,mixed_pattern,"""ファイルデータの整合性""",filedata_mixed_half-width_and_full-width,確定型,ファイルデータで使用する文字種の半角全角混合
+72,filetype,filedata_integrity,mixed_pattern,"""ファイルデータの整合性""",filedata_alphanumeric_mix,確定型,ファイルデータで使用する文字種の英数混合
+73,filetype,filedata_integrity,mixed_pattern,"""ファイルデータの整合性""",filedata_chaotic_mix,確定型,ファイルデータで使用する文字種のカオス混合
+74,filetype,filename_filedata_integrity,mixed_pattern,"""ファイルの名称とデータの整合性""",file_extension_spoofing,確定型,ファイル拡張子とファイルデータの不一致による拡張子偽装
+75,filetype,filename_filedata_integrity,mixed_pattern,"""ファイルの名称とデータの整合性""",file_corrupted_data,確定型,ファイル拡張子とファイルデータ破損による不整合
+76,filetype,filename_filedata_integrity,mixed_pattern,"""ファイルの名称とデータの整合性""",file_interrupted_data,確定型,ファイル拡張子とファイルデータ途切れによる不整合
+77,filetype,filename_naming_rule,unified_type,"""ファイル名の命名規則""",filename_letters_only,確定型,ファイル名で使用する文字種が英字のみ
+78,filetype,filename_naming_rule,unified_type,"""ファイル名の命名規則""",filename_numbers_only,確定型,ファイル名で使用する文字種が数字のみ
+79,filetype,filename_naming_rule,unified_type,"""ファイル名の命名規則""",filename_symbols_only,確定型,ファイル名で使用する文字種が記号のみ
+80,filetype,filename_naming_rule,mixed_pattern,"""ファイル名の命名規則""",filename_mixed_half-width_and_full-width,確定型,ファイル名で使用する文字種の半角全角混合
+81,filetype,filename_naming_rule,mixed_pattern,"""ファイル名の命名規則""",filename_alphanumeric_mix,確定型,ファイル名で使用する文字種の英数混合
+82,filetype,filename_naming_rule,mixed_pattern,"""ファイル名の命名規則""",filename_char_type_chaotic_mix,確定型,ファイル名で使用する文字種のカオス混合
+83,filetype,filename_naming_rule,unified_type,"""ファイル名の命名規則""",filename_reserved_device_name,確定型,ファイル名で使用する文字列が予約デバイス名
+84,filetype,filename_naming_rule,unified_type,"""ファイル名の命名規則""",filename_leading_half-width_space,確定型,ファイル名で使用する文字列が先頭文字への半角スペース
+85,filetype,filename_naming_rule,unified_type,"""ファイル名の命名規則""",filename_leading_full-width_space,確定型,ファイル名で使用する文字列が先頭文字への全角スペース
+86,filetype,filename_naming_rule,unified_type,"""ファイル名の命名規則""",filename_leading_half-width_period,確定型,ファイル名で使用する文字列が先頭文字への半角ピリオド
+87,filetype,filename_naming_rule,unified_type,"""ファイル名の命名規則""",filename_leading_full-width_period,確定型,ファイル名で使用する文字列が先頭文字への全角ピリオド
+88,filetype,filename_naming_rule,unified_type,"""ファイル名の命名規則""",filename_path_string,確定型,ファイル名で使用する文字列がパス文字列
+89,filetype,filename_naming_rule,unified_type,"""ファイル名の命名規則""",filename_double_extension,確定型,ファイル名で使用する文字列が二重拡張子
+90,filetype,filename_naming_rule,unified_type,"""ファイル名の命名規則""",filename_no_extension,確定型,ファイル名で使用する文字列が拡張子なし
+91,filetype,filename_naming_rule,unified_type,"""ファイル名の命名規則""",filename_uppercase_extension,確定型,ファイル名で使用する文字列が大文字拡張子
+92,filetype,filename_naming_rule,unified_type,"""ファイル名の命名規則""",filename_unicode_normalization_difference_nfc,確定型,ファイル名で使用する文字列がUnicode正規化差NFC
+93,filetype,filename_naming_rule,unified_type,"""ファイル名の命名規則""",filename_unicode_normalization_difference_nfd,確定型,ファイル名で使用する文字列がUnicode正規化差NFD
+94,filetype,filename_naming_rule,mixed_pattern,"""ファイル名の命名規則""",filename_string_chaotic_mix,確定型,ファイル名で使用する文字列のカオス混合
+95,filetype,csv_specific,unified_type,"""CSV特化""",csv_header,確定型文脈,ヘッダが有るCSVデータ
+96,filetype,csv_specific,unified_type,"""CSV特化""",csv_header_nothing,確定型文脈,ヘッダが無いCSVデータ
+97,filetype,csv_specific,unified_type,"""CSV特化""",csv_delimiter,確定型文脈,区切り文字違い
+98,filetype,csv_specific,unified_type,"""CSV特化""",csv_quote,確定型文脈,クォート囲み
+99,filetype,csv_specific,unified_type,"""CSV特化""",csv_field_include_line_break,確定型文脈,フィールド内の改行
+100,filetype,csv_specific,unified_type,"""CSV特化""",csv_field_include_comma,確定型文脈,フィールド内のカンマ
+101,filetype,csv_specific,unified_type,"""CSV特化""",csv_field_include_quote,確定型文脈,フィールド内のクォート
+102,filetype,csv_specific,unified_type,"""CSV特化""",csv_column_count,確定型文脈,列数の不一致
+103,filetype,csv_specific,unified_type,"""CSV特化""",csv_trailing_newline,確定型文脈,末尾改行が有るCSVデータ
+104,filetype,csv_specific,unified_type,"""CSV特化""",csv_trailing_newline_nothing,確定型文脈,末尾改行が無いCSVデータ
+105,filetype,excel_specific,unified_type,"""Excel特化""",excel_multiple_sheets,確定型文脈,複数シート
+106,filetype,excel_specific,unified_type,"""Excel特化""",excel_empty_sheets,確定型文脈,空シート
+107,filetype,excel_specific,unified_type,"""Excel特化""",excel_merged_cells,確定型文脈,結合セル
+108,filetype,excel_specific,unified_type,"""Excel特化""",excel_formula_cells,確定型文脈,数式セル
+109,filetype,excel_specific,unified_type,"""Excel特化""",excel_date_cells,確定型文脈,日付セル
+110,filetype,excel_specific,unified_type,"""Excel特化""",excel_hidden_sheets,確定型文脈,非表示シート
+111,filetype,excel_specific,unified_type,"""Excel特化""",excel_password-protected_files,確定型文脈,パスワード付きファイル
+112,filetype,file_security,unified_type,"""対策が必要なファイル""",file_security_embedded_eicar_test_string,判断型,EICARテスト文字列内蔵
+113,filetype,file_security,unified_type,"""対策が必要なファイル""",file_security_file_with_macros,判断型,マクロ付きファイル
+114,filetype,file_security,unified_type,"""対策が必要なファイル""",file_security_zip_bomb,判断型,Zip爆弾
+115,filetype,file_security,unified_type,"""対策が必要なファイル""",file_security_pixel_bomb,判断型,ピクセル爆弾
+116,filetype,file_security,multiple_mixed_pattern,"""対策が必要なファイル""",file_security_multiple_chaotic_mix,確定型文脈,ファイル名・ファイルデータ・ファイル特化・対策が必要な観点のカオス混合

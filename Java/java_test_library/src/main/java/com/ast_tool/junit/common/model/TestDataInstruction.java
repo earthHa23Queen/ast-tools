@@ -3,6 +3,11 @@ package com.ast_tool.junit.common.model;
 import java.util.List;
 import java.util.Objects;
 
+/**
+ * One row of the JUnit Data Instruction CSV.
+ * validationMinInclusive / validationMaxInclusive: 1 = inclusive, 0 = exclusive, - = not specified (inclusive).
+ * validationFraction: number of fraction digits for DECIMAL (- when not specified).
+ */
 public record TestDataInstruction(
         String caseNo,
         String dataId,
@@ -14,6 +19,9 @@ public record TestDataInstruction(
         String mirrorZ,
         String validationMin,
         String validationMax,
+        String validationMinInclusive,
+        String validationMaxInclusive,
+        String validationFraction,
         boolean nullable,
         String referenceType,
         String fixedValue,
@@ -29,6 +37,9 @@ public record TestDataInstruction(
         mirrorZ = normalizeDash(mirrorZ);
         validationMin = normalizeDash(validationMin);
         validationMax = normalizeDash(validationMax);
+        validationMinInclusive = normalizeDash(validationMinInclusive);
+        validationMaxInclusive = normalizeDash(validationMaxInclusive);
+        validationFraction = normalizeDash(validationFraction);
         referenceType = normalizeDash(referenceType);
         fixedValue = fixedValue == null ? "" : fixedValue;
         referenceValues = referenceValues == null ? List.of() : List.copyOf(referenceValues);

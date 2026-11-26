@@ -24,8 +24,8 @@ input：testcode_generation_input.tar.gz
 
 実行時間：2026/08/13 07:45頃～08:30頃まで処理にかかる  
 製品：ChatGPT  
-ライセンス：Plusc 
-使用方法： ChatGPT Work をWebブラウザから実行c 
+ライセンス：Plus  
+使用方法： ChatGPT Work をWebブラウザから実行  
 プロンプト実行回数：1回  
 LLM：5.6 Sol  
 エフォート：中程度  

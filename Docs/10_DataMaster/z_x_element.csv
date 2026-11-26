@@ -1,0 +1,23 @@
+﻿n,z_id,x_id,memo
+1,csv_delimiter,hw_delimiter,区切り文字のグループ。具体の文字は Generator が選ぶ
+2,csv_field_include_comma,hw_delimiter_comma,
+3,csv_field_include_quote,hw_double_quotation_mark,
+4,csv_quote,hw_double_quotation_mark,
+5,sql,hw_escape,判断型・Yなし。エスケープ文字のグループ（X経路には載らないため種として出す）
+6,os_command,hw_escape,判断型・Yなし。同上
+7,html/script,hw_escape,判断型・Yなし。同上
+8,half-width@,hw_at_sign,判断型・Yあり
+9,full-width@,fw_at_sign,判断型・Yあり
+10,phone_with_hyphen,hw_hyphen,判断型・Yあり
+11,postal_with_hyphen,hw_hyphen,判断型・Yあり
+12,space,hw_space,
+13,space,fw_space,
+14,surrogate_pair,fw_surrogate,
+15,environment-dependent_character,fw_env_dependent,
+16,filename_leading_half-width_space,hw_space,
+17,filename_leading_full-width_space,fw_space,
+18,filename_leading_half-width_period,hw_period,
+19,filename_leading_full-width_period,fw_period,
+20,file_security_file_with_macros,extension_office_word_macro,判断型
+21,file_security_file_with_macros,extension_office_excel_macro,判断型
+22,file_security_file_with_macros,extension_office_powerpoint_macro,判断型
